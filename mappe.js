@@ -68,7 +68,7 @@ function parseAusgang(rows) {
   const hi = findKopf(rows, ['rech.-nr.', 'datum']); if (hi < 0) return null;
   const h = rows[hi], c = {
     st: colIdx(h, 'Bezahlt?'), za: colIdx(h, 'Zahlart'), gep: colIdx(h, 'Überprüft?'), nr: colIdx(h, 'Rech.-Nr.'), datum: colIdx(h, 'Datum'), name: colIdx(h, 'Firma/Name'), kd: colIdx(h, 'Kd-Nr.'),
-    brutto: colIdx(h, 'Gesamt brutto'), lohn: colIdx(h, 'Werkstatt'), teile: colIdx(h, 'Ersatzteile'), sonst: colIdx(h, 'Sonstiges'), mwst: colIdx(h, 'MwSt.'), alt: colIdx(h, 'Altteile'),
+    brutto: colIdx(h, 'Gesamt brutto', 'Gesamt'), lohn: colIdx(h, 'Werkstatt'), teile: colIdx(h, 'Ersatzteile'), sonst: colIdx(h, 'Sonstiges'), mwst: colIdx(h, 'MwSt.'), alt: colIdx(h, 'Altteile'),
     ustAlt: colIdx(h, 'USt.Alt.'), dlp: colIdx(h, 'Dl.Posten'), netto: colIdx(h, 'Gesamt Netto'), notiz: colIdx(h, 'Notizen', 'Notiz'), kz: colIdx(h, 'Kennzeichen'),
     bez: colIdx(h, 'Bezahlt')   // Betrag (nicht „Bezahlt?“)
   };
@@ -79,9 +79,11 @@ function parseAusgang(rows) {
     const za = txt(r, c.za), storno = /storn/i.test(st + ' ' + za);
     const k0 = nummer ? 'A:' + normNr(nummer) : 'A#' + hashStr([datum, r2(b), norm(txt(r, c.name))].join('|'));
     seen[k0] = (seen[k0] || 0) + 1;
+    /* Kurz-Export („Rechnungs-Liste“) hat keine Spalte „Gesamt Netto“ → Netto = Brutto − MwSt − USt.Alt. − durchlaufender Posten */
+    const nettoX = c.netto >= 0 ? parseNum(cell(r, c.netto)) : r2(b - (parseNum(cell(r, c.mwst)) || 0) - (parseNum(cell(r, c.ustAlt)) || 0) - (parseNum(cell(r, c.dlp)) || 0));
     out.push({
       richtung: 'ausgang', nummer: nummer || null, datum, partner: txt(r, c.name), kundennr: txt(r, c.kd) || null, kennzeichen: txt(r, c.kz).toUpperCase() || null,
-      brutto: r2(b), netto: parseNum(cell(r, c.netto)), mwst: parseNum(cell(r, c.mwst)), ust_alt: parseNum(cell(r, c.ustAlt)), bezahlt_betrag: parseNum(cell(r, c.bez)),
+      brutto: r2(b), netto: nettoX, mwst: parseNum(cell(r, c.mwst)), ust_alt: parseNum(cell(r, c.ustAlt)), bezahlt_betrag: parseNum(cell(r, c.bez)),
       lohn: parseNum(cell(r, c.lohn)), teile: parseNum(cell(r, c.teile)), sonstiges: parseNum(cell(r, c.sonst)), altteile: parseNum(cell(r, c.alt)), durchlaufend: parseNum(cell(r, c.dlp)),
       zahlart: ZA_MAP(za), status_excel: stNorm(st, 'ausgang') || (storno ? 'storniert' : null), bezahlt_extern: istBezahltLaut(st), erledigt: storno, art: storno ? 'Storno' : 'Rechnung',
       geprueft: !/nein/i.test(txt(r, c.gep)), notiz: txt(r, c.notiz) || null, quelle: 'excel', schluessel: seen[k0] > 1 ? k0 + '#' + seen[k0] : k0
@@ -157,6 +159,8 @@ function mappeBlaetter(t) {
 // Rechnungen, die es schon gibt: geänderte Felder übernehmen (z. B. Status „Offen“ → „Bezahlt“ im Werkstatt Journal)
 const UPD_FELDER = { ausgang: ['partner', 'kundennr', 'kennzeichen', 'datum', 'brutto', 'netto', 'mwst', 'ust_alt', 'bezahlt_betrag', 'lohn', 'teile', 'sonstiges', 'altteile', 'durchlaufend', 'zahlart', 'geprueft', 'notiz', 'erledigt', 'art'],
   eingang: ['partner', 'datum', 'brutto', 'netto', 'mwst', 'skonto', 'durchlaufend', 'zahlart', 'art', 'fix', 'notiz', 'ein_ausgang', 'mwst_pflicht', 'skonto_satz', 'mit_skonto', 'nach_dlp', 'bankabgleich'] };
+/* bei älteren Journal-Zeilen werden nur diese Beträge abgeglichen */
+const BETRAG_FELDER = ['durchlaufend', 'netto', 'mwst', 'ust_alt', 'lohn', 'teile', 'sonstiges', 'altteile'];
 const leer = v => v == null || v === '';
 const gleich = (a, b) => (leer(a) && leer(b)) || (typeof a === 'number' || typeof b === 'number' ? !leer(a) && !leer(b) && eq(+a, +b) : String(a) === String(b));
 function aenderungen(rows, dir) {
@@ -194,12 +198,22 @@ async function importMappe(file, tbl) {
   /* Werkstatt Journal: nur die Zeilen NACH der letzten Rechnungsnummer, die schon in der App ist (z. B. ab R26-1785) – ältere Zeilen werden gar nicht angeschaut */
   const reNr = s => { const m = String(s || '').trim().toUpperCase().match(/^R\s*(\d{2})\s*[-\/]\s*(\d{1,6})$/); return m ? +m[1] * 1e6 + +m[2] : null; };
   const letzteR = S.rechnungen.filter(r => r.richtung === 'ausgang' && reNr(r.nummer)).sort((a, b) => reNr(b.nummer) - reNr(a.nummer))[0];
-  let ausgangAlt = 0;
-  if (P.ausgang && letzteR) { const v = P.ausgang.length; P.ausgang = P.ausgang.filter(r => (reNr(r.nummer) || 0) > reNr(letzteR.nummer)); ausgangAlt = v - P.ausgang.length; }
+  let ausgangAlt = 0, betragUpd = [];
+  if (P.ausgang && letzteR) {
+    const alt = P.ausgang.filter(r => (reNr(r.nummer) || 0) <= reNr(letzteR.nummer));
+    P.ausgang = P.ausgang.filter(r => (reNr(r.nummer) || 0) > reNr(letzteR.nummer)); ausgangAlt = alt.length;
+    /* Ältere Zeilen: nur die Beträge aus dem Journal nachziehen (durchlaufender Posten, Netto, Lohn/Teile …) – wichtig für die GuV,
+       z. B. bei Rechnungen, die die KI aus dem PDF gelesen hat. Status, Notiz usw. bleiben unangetastet. */
+    const byKey = new Map(S.rechnungen.map(r => [r.schluessel, r]));
+    alt.forEach(x => { const r = byKey.get(x.schluessel); if (!r || r.richtung !== 'ausgang' || !gleich(x.brutto, r.brutto)) return;
+      const p = {}; BETRAG_FELDER.forEach(k => { if (!leer(x[k]) && !gleich(x[k], r[k])) p[k] = x[k]; });      if (Object.keys(p).length) betragUpd.push({ r, p }); });
+  }
   busy(false);
   const n = { eingang: P.eingang?.length, ausgang: P.ausgang?.length, kasse: P.kasse?.rows.length, todos: P.todos?.length, hebe: P.hebe?.rows.length };
   const exist = { kasse: new Set(S.kasse.map(r => r.schluessel)), todos: new Set(S.todos.map(r => r.schluessel)), hebe: new Set(S.hebebuehne.map(r => r.schluessel)) };
   const AE = { eingang: aenderungen(P.eingang, 'eingang'), ausgang: aenderungen(P.ausgang, 'ausgang') };
+  AE.ausgang.upd.push(...betragUpd);
+  const dlpNeu = betragUpd.filter(u => u.p.durchlaufend != null).length;
   const neu = { eingang: AE.eingang.neu.length, ausgang: AE.ausgang.neu.length, kasse: P.kasse?.rows.filter(r => !exist.kasse.has(r.schluessel)).length, todos: P.todos?.filter(r => !exist.todos.has(r.schluessel)).length, hebe: P.hebe?.rows.filter(r => !exist.hebe.has(r.schluessel)).length };
   const geaendert = { eingang: AE.eingang.upd.length, ausgang: AE.ausgang.upd.length };
   const stWechsel = k => AE[k].upd.filter(u => u.p.status_excel).length;
@@ -212,7 +226,7 @@ async function importMappe(file, tbl) {
     <p class="small muted">${esc(file.name)} · Neue Einträge werden angelegt. Rechnungen, die es schon gibt, bekommen die Änderungen aus der Datei (z. B. Status „Bezahlt“ oder „Mahnung“); alles andere bleibt, wie es ist. Die Datei kann also jede Woche wieder reingezogen werden.${vor.n ? ` <b>${vor.n} Zeilen vor 2026 werden übersprungen.</b>` : ''}</p>
     <div class="chklist">
       ${line('eingang', 'Ein- und Ausgaben → Rechnungseingang', ' (inkl. Gutschriften, Verträge, Stornos)')}
-      ${line('ausgang', 'Werkstatt Journal → Rechnungsausgang', letzteR ? ` <span class="muted">(nur nach ${esc(letzteR.nummer)} – ${fmtN(ausgangAlt)} ältere Zeilen nicht angeschaut)</span>` : '')}
+      ${line('ausgang', 'Werkstatt Journal → Rechnungsausgang', letzteR ? ` <span class="muted">(neu angelegt wird nur nach ${esc(letzteR.nummer)}; bei ${fmtN(ausgangAlt)} älteren Zeilen werden nur die Beträge abgeglichen${betragUpd.length ? ` – <b>${fmtN(betragUpd.length)} ${betragUpd.length === 1 ? 'Rechnung bekommt' : 'Rechnungen bekommen'} Beträge aus dem Journal${dlpNeu ? `, davon ${fmtN(dlpNeu)} mit durchlaufendem Posten` : ''}</b>` : ''})</span>` : '')}
       ${line('kasse', 'Kassenbuch', P.kasse && P.kasse.anfang != null ? ' · Anfangsbestand ' + fmtE(P.kasse.anfang) : '')}
       ${line('todos', 'Actions → To-Dos')}
       ${line('hebe', 'Hebebühne', P.hebe && P.hebe.fixed ? ` · <span class="warn-t">${P.hebe.fixed} Datum(e) mit falschem Jahr über die Kalenderwoche korrigiert</span>` : '')}
