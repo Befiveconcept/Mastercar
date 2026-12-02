@@ -22,7 +22,7 @@ function periodRange(p) {
 const inP = (d, [a, b]) => d && d >= a && d <= b;
 const badge = st => `<span class="badge ${st.cls}">${esc(st.label)}</span>${st.hint ? ` <span class="badge ${st.hint[1]} hint">${esc(st.hint[0])}</span>` : ''}`;
 // Status direkt in der Liste ändern (wie in der Excel-Spalte)
-const stSelect = r => `<select class="st-sel ${ST_CLS(rStatus(r).label)}" data-chg="rstatus" data-id="${r.id}" aria-label="Status">${stListe(r.richtung).map(s => `<option ${s === rStatus(r).label ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>${(t => t ? `<div class="small" style="color:#e5484d;white-space:nowrap">${esc(t)}</div>` : '')(mahnTextA(r))}`;
+const stSelect = (r, ohneMahn) => `<select class="st-sel ${ST_CLS(rStatus(r).label)}" data-chg="rstatus" data-id="${r.id}" aria-label="Status">${stListe(r.richtung).map(s => `<option ${s === rStatus(r).label ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>${(t => t && !ohneMahn ? `<div class="small" style="color:#e5484d;white-space:nowrap">${esc(t)}</div>` : '')(mahnTextA(r))}`;
 const ZA = { bank: 'Überweisung', sepa: 'SEPA-Lastschrift', ec: 'EC / SumUp', bar: 'Bar' };
 
 /* ---------- Kennzahlen ---------- */
@@ -517,7 +517,8 @@ function viewRechnungen(dir) {
       <td>${jaNein(r.mwst_pflicht != null ? r.mwst_pflicht : Math.abs(r.mwst || 0) > 0.005)}</td>
       <td class="num">${st.bezahlt ? fmtE(st.bezahlt) : ''}</td><td class="num ${st.offen > 0.01 ? 'neg' : ''}">${Math.abs(st.offen) > 0.01 ? fmtE(st.offen) : ''}</td><td>${r.datei ? '📄' : ''}</td><td class="small zweck">${esc(r.notiz || '')}</td>`}
     <td class="verk ${(() => { const q = zahlQuelle(r); return /ohne Zuordnung/.test(q) ? 'x-vk-warn' : ''; })()}" title="${esc(verkTxt(r))}">${verkKurz(r)}</td>
-    <td class="st-td x-${st.cls}">${stSelect(r)}${st.hint ? ` <span class="badge ${st.hint[1]} hint">${esc(st.hint[0])}</span>` : ''}${(() => { const d = DUP.get(r.id); return d ? ` <span class="badge ${d.sicher ? 'st-bad' : 'st-warn'}" title="${esc('Gleicher Eintrag: ' + d.mit.map(x => (x.nummer || 'ohne Nr.') + ' · ' + fmtD(x.datum) + ' · ' + fmtE(x.brutto) + (x.status_excel ? ' · ' + x.status_excel : '')).join(' | '))}">${d.sicher ? 'doppelt' : 'doppelt?'}</span>` : ''; })()}</td></tr>`).join('') || `<tr><td colspan="${cols.length}" class="empty">Keine Rechnungen${fsel.length || q ? ' für diesen Filter' : ''}.</td></tr>`}
+    ${isA ? `<td class="small" style="color:#e5484d">${esc(mahnTextA(r))}</td>` : ''}
+    <td class="st-td x-${st.cls}">${stSelect(r, isA)}${st.hint ? ` <span class="badge ${st.hint[1]} hint">${esc(st.hint[0])}</span>` : ''}${(() => { const d = DUP.get(r.id); return d ? ` <span class="badge ${d.sicher ? 'st-bad' : 'st-warn'}" title="${esc('Gleicher Eintrag: ' + d.mit.map(x => (x.nummer || 'ohne Nr.') + ' · ' + fmtD(x.datum) + ' · ' + fmtE(x.brutto) + (x.status_excel ? ' · ' + x.status_excel : '')).join(' | '))}">${d.sicher ? 'doppelt' : 'doppelt?'}</span>` : ''; })()}</td></tr>`).join('') || `<tr><td colspan="${cols.length}" class="empty">Keine Rechnungen${fsel.length || q ? ' für diesen Filter' : ''}.</td></tr>`}
   </tbody></table></div>${moreBtn(view, list.length, lim)}`;
 }
 
