@@ -22,7 +22,7 @@ function periodRange(p) {
 const inP = (d, [a, b]) => d && d >= a && d <= b;
 const badge = st => `<span class="badge ${st.cls}">${esc(st.label)}</span>${st.hint ? ` <span class="badge ${st.hint[1]} hint">${esc(st.hint[0])}</span>` : ''}`;
 // Status direkt in der Liste ändern (wie in der Excel-Spalte)
-const stSelect = r => `<select class="st-sel ${ST_CLS(rStatus(r).label)}" data-chg="rstatus" data-id="${r.id}" aria-label="Status">${stListe(r.richtung).map(s => `<option ${s === rStatus(r).label ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>`;
+const stSelect = r => `<select class="st-sel ${ST_CLS(rStatus(r).label)}" data-chg="rstatus" data-id="${r.id}" aria-label="Status">${stListe(r.richtung).map(s => `<option ${s === rStatus(r).label ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>${(t => t ? `<div class="small" style="color:#e5484d;white-space:nowrap">${esc(t)}</div>` : '')(mahnTextA(r))}`;
 const ZA = { bank: 'Überweisung', sepa: 'SEPA-Lastschrift', ec: 'EC / SumUp', bar: 'Bar' };
 
 /* ---------- Kennzahlen ---------- */
@@ -253,6 +253,31 @@ const textOf = r => [r.nummer, r.partner, r.kundennr, r.kennzeichen, r.beschreib
 function chips(view, opts) { return `<div class="chips">${opts.map(([k, l]) => `<button class="chip ${UI.filt[view] === k ? 'on' : ''}" data-act="filt" data-v="${view}" data-f="${k}">${l}</button>`).join('')}</div>`; }
 // Offene Kundenrechnungen als schlichte Tabelle zum Kopieren (z. B. in eine Mail – Outlook übernimmt die Tabelle)
 const MAHNAM_RX = /([123])\. Mahnung am (\d{2}\.\d{2}\.\d{4})/, MAHNAM_RX_G = /\s*·?\s*[123]\. Mahnung am \d{2}\.\d{2}\.\d{4}\s*·?/g;
+/* Mahnungen an Kunden: jede Stufe bekommt zwingend ein Datum, als Vermerk „2. Mahnung am 20.11.2026“ in der Notiz.
+   Frühere Stufen bleiben als Verlauf stehen (1. am …, 2. am …). */
+const MAHN_TEIL = /^\s*([123])\. Mahnung am (\d{2}\.\d{2}\.\d{4})\s*$/;
+const notizTeile = t => String(t || '').split(' · ').map(s => s.trim()).filter(Boolean);
+const mahnDatenA = notiz => { const d = {}; notizTeile(notiz).forEach(s => { const m = s.match(MAHN_TEIL); if (m) d[+m[1]] = m[2]; }); return d; };
+/* neue Notiz: Text ohne Vermerke + Verlauf; n = neue Stufe (0 = keine), alleWeg = Vermerke löschen (Stufe zurückgenommen) */
+function mahnNotiz(text, alteNotiz, n, nAlt, datumISO, alleWeg) {
+  const d = { ...mahnDatenA(alteNotiz), ...mahnDatenA(text) };
+  if (alleWeg) Object.keys(d).forEach(k => delete d[k]);
+  if (n > 0) { Object.keys(d).forEach(k => { if (+k > n || (+k === n && nAlt < n)) delete d[k]; }); if (!d[n]) d[n] = fmtD(datumISO || todayISO()); }
+  const rest = notizTeile(text).filter(s => !MAHN_TEIL.test(s));
+  return [...Object.keys(d).sort().map(k => `${k}. Mahnung am ${d[k]}`), ...rest].join(' · ') || null;
+}
+/* Patch für eine Ausgangsrechnung: Status + Notiz mit Datum */
+function mahnPatchA(r, n, datumISO, alleWeg) {
+  const status = n ? (n === 1 ? 'Mahnung' : n + '. Mahnung') : (r.zahlart === 'sepa' ? 'Abbuchung offen' : 'Offen');
+  return { status_excel: status, notiz: mahnNotiz(r.notiz, r.notiz, n, mahnStufe(r), datumISO, alleWeg) };
+}
+/* „2. Mahnung am 20.11.2026 (1. am 01.11.2026)“ – auch nach dem Bezahlen sichtbar, wann gemahnt wurde */
+function mahnTextA(r) {
+  if (!r || r.richtung !== 'ausgang') return '';
+  const n = mahnStufe(r), d = mahnDatenA(r.notiz), frueher = Object.keys(d).filter(k => +k !== n).sort().map(k => `${k}. am ${d[k]}`);
+  if (n) return `${n}. Mahnung ${d[n] ? 'am ' + d[n] : '(Datum fehlt)'}${frueher.length ? ' (' + frueher.join(', ') + ')' : ''}`;
+  return frueher.length ? 'gemahnt: ' + frueher.join(', ') : '';
+}
 function offeneListe() {
   const heute = todayISO();
   const l = S.rechnungen.filter(r => r.richtung === 'ausgang' && r.art !== 'Mahnung').map(r => ({ r, st: rStatus(r) }))
@@ -264,10 +289,10 @@ function offeneListe() {
   const kopf = ['Rechnungsnr.', 'Datum', 'Kunde', 'Kennzeichen', 'Fällig', 'Tage über', 'Brutto', 'Offen', 'Mahnstufe', 'Notiz'];
   const zahl = i => i >= 5 && i <= 7;
   /* Mahnstufe 0–3 aus dem Status; Datum der Mahnung steht als Vermerk „2. Mahnung am 27.11.2026“ in der Notiz */
-  const stufeNr = r => { const s = String(r.status_excel || ''); if (!/mahn/i.test(s)) return 0; const m = s.match(/([123])\./); return m ? +m[1] : 1; };
-  const mDatum = r => { const m = String(r.notiz || '').match(MAHNAM_RX); return m && +m[1] === stufeNr(r) ? m[2] : ''; };
-  const stufeTxt = r => { const n = stufeNr(r); if (!n) return ''; const dt = mDatum(r); return n + '. Mahnung' + (dt ? ' vom ' + dt : ''); };
-  const notizOhne = r => String(r.notiz || '').replace(MAHNAM_RX_G, '').replace(/^[\s·]+|[\s·]+$/g, '').replace(/\s+/g, ' ').trim();
+  const stufeNr = mahnStufe;
+  const mDatum = r => mahnDatenA(r.notiz)[stufeNr(r)] || '';
+  const stufeTxt = mahnTextA;
+  const notizOhne = r => notizTeile(r.notiz).filter(s => !MAHN_TEIL.test(s)).join(' · ');
   const zeilen = l.map(({ r, st }) => { const f = faelligAm(r), tage = f && f < heute ? daysBetween(f, heute) : '';
     return [r.nummer || '', fmtD(r.datum), r.partner || '', r.kennzeichen || '', fmtD(f), String(tage), fmtE(r.brutto), fmtE(st.offen), stufeTxt(r), notizOhne(r)]; });
   const summe = sum(l, x => x.st.offen);
@@ -289,11 +314,9 @@ function offeneListe() {
     const id = e.target.dataset && e.target.dataset.mahnstufe; if (!id) return;
     const r = S.rechnungen.find(x => x.id === id); if (!r) return;
     const n = +e.target.value, alt = { status_excel: r.status_excel, notiz: r.notiz };
-    const status = n ? (n === 1 ? 'Mahnung' : n + '. Mahnung') : (r.zahlart === 'sepa' ? 'Abbuchung offen' : 'Offen');
-    const rest = String(r.notiz || '').replace(MAHNAM_RX_G, '').replace(/^[\s·]+|[\s·]+$/g, '').trim();
-    const notiz = n ? `${n}. Mahnung am ${fmtD(heute)}` + (rest ? ' · ' + rest : '') : (rest || null);
+    const p = mahnPatchA(r, n, heute, !n);   /* „–“ = Mahnung zurückgenommen → Vermerke weg */
     e.target.disabled = true;
-    try { await DB.update('rechnungen', r.id, { status_excel: status, notiz }); buildIdx(); render(); offeneListe(); toast(`${r.nummer || 'Rechnung'}: ${n ? n + '. Mahnung am ' + fmtD(heute) : status}`); }
+    try { await DB.update('rechnungen', r.id, p); buildIdx(); render(); offeneListe(); toast(`${r.nummer || 'Rechnung'}: ${n ? n + '. Mahnung am ' + (mahnDatenA(p.notiz)[n] || fmtD(heute)) : p.status_excel}`); }
     catch (err) { Object.assign(r, alt); e.target.disabled = false; offeneListe(); toast('Fehler: ' + (err.message || err)); }
   });
 }
@@ -454,6 +477,7 @@ function viewRechnungen(dir) {
     colNum('bez', 'Bezahlt', x => x.st.bezahlt), colNum('offen', 'Offen', x => r2(x.st.offen)), { k: 'beleg', l: 'PDF', v: x => x.r.datei ? 'mit PDF' : 'ohne PDF', sel: true },
     colTxt('notiz', 'Notiz', x => x.r.notiz));
   cols.push({ k: 'verk', l: 'Verknüpft', v: x => zahlQuelle(x.r), t: x => zahlQuelle(x.r), sel: true });   // Auswahl: Bank / SumUp / Kasse / bar / keine
+  if (isA) cols.push(colTxt('mahn', 'Gemahnt am', x => mahnTextA(x.r)));
   cols.push({ k: 'st', l: 'Status', v: x => x.st.label, sel: true });
   const base = list; list = colApply(view, list, cols);
   const lim = UI.more[view] || 300, tot = sum(list, x => x.r.brutto), offen = sum(list, x => Math.max(0, x.st.offen));

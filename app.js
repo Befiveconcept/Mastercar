@@ -345,8 +345,12 @@ document.addEventListener('change', e => {
     const r = S.rechnungen.find(x => x.id === e.target.dataset.id); if (!r) return;
     const v = e.target.value;
     // „storniert“ schließt die Rechnung; wer von „storniert“ zurückstellt, öffnet sie wieder
-    DB.update('rechnungen', r.id, { status_excel: v, erledigt: istStornoLaut(v) ? true : istStornoLaut(r.status_excel) ? false : r.erledigt })
-      .then(() => { render(); if ($('#sheet') && e.target.closest('#sheet')) rechnungDetail(r.id); toast('Status: ' + v); }).catch(err => toast('Fehler: ' + err.message));
+    const p = { status_excel: v, erledigt: istStornoLaut(v) ? true : istStornoLaut(r.status_excel) ? false : r.erledigt };
+    /* Mahnung an den Kunden: immer mit Datum (heute) als Vermerk, frühere Stufen bleiben stehen */
+    const nM = mahnStufe({ status_excel: v });
+    if (r.richtung === 'ausgang' && nM && nM !== mahnStufe(r)) p.notiz = mahnNotiz(r.notiz, r.notiz, nM, mahnStufe(r), todayISO());
+    DB.update('rechnungen', r.id, p)
+      .then(() => { render(); if ($('#sheet') && e.target.closest('#sheet')) rechnungDetail(r.id); toast('Status: ' + v + (p.notiz ? ' am ' + fmtD(todayISO()) : '')); }).catch(err => toast('Fehler: ' + err.message));
   }
   if (c === 'guvJahr') { UI.guvJahr = e.target.value; render(); }
   if (c === 'guvOhne') { UI.guvOhne = e.target.checked; render(); }

@@ -167,13 +167,23 @@ function aenderungen(rows, dir) {
   buildIdx();
   const byKey = new Map(S.rechnungen.map(r => [r.schluessel, r])), neu = [], upd = [];
   (rows || []).forEach(x => {
-    const r = byKey.get(x.schluessel); if (!r) { neu.push(x); return; }
+    const r = byKey.get(x.schluessel);
+    /* Mahnstufe aus dem Journal: Datum zwingend – das Journal kennt keins, also das Import-Datum (= ab da bekannt) */
+    if (!r) { if (dir === 'ausgang' && mahnStufe(x)) x.notiz = mahnNotiz(x.notiz, null, mahnStufe(x), 0, todayISO()); neu.push(x); return; }
     const p = {};
     UPD_FELDER[dir].forEach(k => { if (!leer(x[k]) && !gleich(x[k], r[k])) p[k] = x[k]; });   // leere Excel-Zellen löschen nichts
     if (x.status_excel && x.status_excel !== r.status_excel) {
       // Liste gewinnt – außer die App hat die Zahlung schon gefunden und die Liste steht noch auf „Offen“/„Abbuchung offen“
       const appBezahlt = istBezahltLaut(r.status_excel) && (IDX.zByR.get(r.id) || []).length;
       if (!(appBezahlt && /^(offen|abbuchung)/i.test(x.status_excel))) { p.status_excel = x.status_excel; p.bezahlt_extern = x.bezahlt_extern; }
+    }
+    /* Ausgang: Mahn-Vermerke der App nie durch die Journal-Notiz verlieren; neue Mahnstufe bekommt das heutige Datum */
+    if (dir === 'ausgang') {
+      const nAlt = mahnStufe(r), nNeu = p.status_excel ? mahnStufe({ status_excel: p.status_excel }) : nAlt;
+      if (p.notiz !== undefined || (nNeu && nNeu !== nAlt)) {
+        const nz = mahnNotiz(p.notiz !== undefined ? p.notiz : r.notiz, r.notiz, nNeu !== nAlt ? nNeu : 0, nAlt, todayISO());
+        if (!gleich(nz, r.notiz)) p.notiz = nz; else delete p.notiz;
+      }
     }
     if (Object.keys(p).length) upd.push({ r, p });
   });
