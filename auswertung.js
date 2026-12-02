@@ -237,7 +237,7 @@ function viewUstva() {
     `<tr class="g-grp"><th>Zur Kontrolle</th>${P.map(() => '<td></td>').join('')}</tr>`,
     zeile('An das Finanzamt gezahlt (ohne Lohnsteuer)', 'fa', 'g-sub'),
   ];
-  const fehlt = S.rechnungen.filter(r => r.richtung === 'ausgang' && (r.datum || '').startsWith(J) && !DOK_ARTEN.includes(r.art) && r.mwst == null && r.netto == null).length;
+  const fehlt = S.rechnungen.filter(r => r.richtung === 'ausgang' && (r.datum || '').startsWith(J) && !istVJ(r) &&!DOK_ARTEN.includes(r.art) && r.mwst == null && r.netto == null).length;
   return {
     knoepfe: `<select class="inp" data-chg="ustPer" aria-label="Zeitraum"><option value="m" ${!q ? 'selected' : ''}>monatlich</option><option value="q" ${q ? 'selected' : ''}>vierteljährlich</option></select>
       <select class="inp" data-chg="ustIst" aria-label="Versteuerung"><option value="" ${!ist ? 'selected' : ''}>Soll-Versteuerung (Rechnungsdatum)</option><option value="1" ${ist ? 'selected' : ''}>Ist-Versteuerung (Geldeingang)</option></select>`,
@@ -343,7 +343,7 @@ function viewLiq() {
 
 /* ---------- Kunden & Lieferanten ---------- */
 function partnerTabelle(dir, J) {
-  const L = S.rechnungen.filter(r => r.richtung === dir && (r.datum || '').startsWith(J) && !DOK_ARTEN.includes(r.art) && !(dir === 'eingang' && istFinanzamt(r)));
+  const L = S.rechnungen.filter(r => r.richtung === dir && (r.datum || '').startsWith(J) && !DOK_ARTEN.includes(r.art) && !istVJ(r) &&!(dir === 'eingang' && istFinanzamt(r)));
   const g = new Map(); L.forEach(r => { const k = norm(r.partner) || '–'; if (!g.has(k)) g.set(k, { namen: {}, l: [] }); const p = g.get(k); p.namen[r.partner || '–'] = (p.namen[r.partner || '–'] || 0) + 1; p.l.push(r); });
   const wert = r => dir === 'ausgang' ? nettoA(r) : nettoE(r);
   const P = [...g.values()].map(p => ({ name: Object.entries(p.namen).sort((a, b) => b[1] - a[1])[0][0], l: p.l, v: sum(p.l, wert), offen: sum(p.l, r => { const s = rStatus(r); return ['offen', 'ueberfaellig', 'teil'].includes(s.key) ? s.offen : 0; }),

@@ -189,13 +189,13 @@ async function eingangDrop(fileList) {
   busy(true, 'Lese Belege …');
   const belege = []; for (const f of docs) { try { belege.push(...(await fileToBelege(f)).map(b => ({ ...b, quelle: f }))); } catch (e) { console.warn(e); } }   // quelle = Originaldatei (für „zurück in den Stapel“)
   if (!belege.length) { busy(false); return toast('Kein Beleg (PDF/Bild) gefunden.'); }
-  const neu = [], doppelt = [], fehler = [], keine = [], ergaenzt = [], avise = [], mahnungen = [], mahnGesehen = new Set(), verknuepft = [], auszuege = [], ausgangNeu = [], umbenannt = [], zurueck = new Set();
+  const neu = [], doppelt = [], fehler = [], keine = [], ergaenzt = [], avise = [], mahnungen = [], mahnGesehen = new Set(), verknuepft = [], auszuege = [], ausgangNeu = [], umbenannt = [], zurueck = new Set(), vorjahrNeu = [];
   buildIdx();
   // Viele PDFs: immer 3 gleichzeitig von der KI lesen lassen
   let fertig = 0;
   busy(true, `${belege.length} Beleg${belege.length === 1 ? '' : 'e'}` + (DB.aiOn ? ' – KI liest …' : ' …'));
   // PDF an eine schon vorhandene Rechnung (z. B. aus der Excel) hängen statt sie doppelt anzulegen
-  const anhaengen = async (r, b) => {
+  const anhaengen = async (r, b, echt) => {
     // Ausgangsrechnung, deren Datei noch den alten Namen hat: neu ablegen als „R26-1526.pdf“, alte Datei entfernen
     if (r.datei && r.richtung === 'ausgang' && !/^R\d{2}-/i.test(r.dateiname || '')) {
       const alt = r.datei; await belegAnhaengen(r, b.file); await DB.removeFile(alt).catch(e => console.warn(e));
@@ -205,7 +205,15 @@ async function eingangDrop(fileList) {
     if (r.datei && String(r.notiz || '').includes(MAHN_MERK)) {
       const alt = r.datei; await belegAnhaengen(r, b.file); await DB.removeFile(alt).catch(e => console.warn(e));
       const neu = S.rechnungen.find(x => x.id === r.id) || r;
-      await DB.update('rechnungen', r.id, { notiz: String(neu.notiz || '').split(' · ').filter(t => t !== MAHN_MERK).join(' · ') || null });
+      const p = { notiz: String(neu.notiz || '').split(' · ').filter(t => t !== MAHN_MERK).join(' · ') || null };
+      /* Beim Anlegen aus der Mahnung standen Datum/Betrag der Mahnung drin – jetzt die Werte der echten Rechnung übernehmen */
+      if (echt) {
+        if (echt.datum) p.datum = echt.datum;
+        if (echt.faellig) p.faellig = echt.faellig;
+        if (echt.brutto != null) { p.brutto = r2(echt.brutto); p.netto = echt.netto; p.mwst = echt.mwst; }
+        if (p.datum && p.datum < START_DATUM && !String(p.notiz || '').includes(VJ_MERK)) p.notiz = [VJ_MERK, p.notiz].filter(Boolean).join(' · ');
+      }
+      await DB.update('rechnungen', r.id, p);
       ergaenzt.push(neu); return;
     }
     if (r.datei) { doppelt.push(b.name + (r.nummer ? ' (Nr. ' + r.nummer + ', hat schon eine PDF)' : '')); return; }
@@ -213,6 +221,12 @@ async function eingangDrop(fileList) {
   };
   // Zahlungsavis: eigener Eintrag (Art „Zahlungsavis“, Betrag 0 → zählt nicht in GuV/Offene Posten), PDF benannt und abgelegt,
   // bei den genannten Rechnungen wird ein Hinweis in die Notiz geschrieben
+  /* Rechnung von vor 2026: noch offen → anlegen mit Vermerk (Offene Posten ja, GuV nein); schon bezahlt → gehört nicht in diese Software */
+  const vorjahrOk = (row, b) => {
+    if (!row.datum || row.datum >= START_DATUM) return true;
+    if (row.status_excel === 'Bezahlt') { keine.push(`${b.name} (Rechnung aus ${row.datum.slice(0, 4)}, schon bezahlt – nicht übernommen)`); return false; }
+    row.notiz = [VJ_MERK, row.notiz].filter(Boolean).join(' · '); vorjahrNeu.push(row); return true;
+  };
   const avisAnlegen = async (x, b) => { const res = await avisSpeichern(x, b); if (!res) { doppelt.push(b.name); return; } avise.push(res); };
   // Mahnung / Zahlungserinnerung: angemahnte Rechnung(en) suchen, Status hochsetzen (Mahnung → 2. → 3. Mahnung),
   // fehlende Rechnungs-PDF ergänzen; das Mahnschreiben selbst wird als eigener Eintrag (Art „Mahnung“) mit PDF abgelegt.
@@ -288,6 +302,7 @@ async function eingangDrop(fileList) {
         const row = { richtung: 'ausgang', nummer, datum, faellig: parseDate(x.faellig), partner: String(x.lieferant || '').trim() || 'Kunde', kennzeichen: String(x.kennzeichen || '').toUpperCase().trim() || null,
           kundennr: String(x.kundennr || '').trim() || null, brutto: r2(brutto || 0), netto, mwst: parseNum(x.mwst), lohn: parseNum(x.lohn), teile: parseNum(x.teile), zahlart: za,
           status_excel: za === 'bar' || za === 'ec' ? 'Bezahlt' : 'Offen', quelle: 'ki', geprueft: false, schluessel: 'A:' + normNr(nummer), dateiname: b.name };
+        if (!vorjahrOk(row, b)) return;
         Object.assign(row, await belegSpeichern(row, b.file));
         const [neuA] = await DB.insert('rechnungen', [row]); if (!neuA) { doppelt.push(b.name); return; }
         if (za === 'bar') await DB.insert('zuordnungen', [{ rechnung_id: neuA.id, betrag: neuA.brutto, art: 'bar', datum, notiz: 'Laut Rechnung bar bezahlt' }]);
@@ -310,7 +325,7 @@ async function eingangDrop(fileList) {
       const gleicheNr = r => normNr(r.nummer) === normNr(nummer) || (nk.length >= 4 && kern(r.nummer) === nk);
       const da = nummer && S.rechnungen.find(r => r.richtung === 'eingang' && r.nummer && gleicheNr(r) && !(brutto && (+r.brutto || 0) * brutto < 0) &&   // Gutschrift ≠ Rechnung
         (r.schluessel === schluessel || (tok && (nameTokens(r.partner || '')[0] || '') === tok) || (brutto != null && eq(Math.abs(r.brutto || 0), Math.abs(brutto)))));
-      if (da) return anhaengen(da, b);
+      if (da) return anhaengen(da, b, { datum: parseDate(x.datum), faellig: parseDate(x.faellig), brutto, netto, mwst });
       const datum = parseDate(x.datum) || todayISO();
       // Buchung aus der Excel ohne (oder mit anders geschriebener) Rechnungsnummer: gleiche Firma, gleicher Betrag, Datum ±5 Tage, noch keine PDF → PDF dort anhängen
       if (tok && brutto != null) {
@@ -333,6 +348,7 @@ async function eingangDrop(fileList) {
       if (x.art === 'Korrektur' || x.art === 'Storno') row.art = x.art;
       const orig = (['Gutschrift', 'Korrektur', 'Storno'].includes(row.art) || row.brutto < 0) ? bezugFinden(x.bezug_rechnung, partner, row) : null;
       if (orig) { row.bezug_id = orig.id; row.notiz = [row.notiz, `Gehört zu Rechnung ${orig.nummer || ''}`].filter(Boolean).join(' · '); }
+      if (!vorjahrOk(row, b)) return;   /* Rechnung aus 2025: nur wenn noch offen, dann ohne GuV */
       Object.assign(row, await belegSpeichern(row, b.file));
       const added = await DB.insert('rechnungen', [row]);
       if (orig && added.length) verknuepft.push({ g: added[0], r: orig });
@@ -352,6 +368,7 @@ async function eingangDrop(fileList) {
   busy(false); UI.view = auszuege.length && !neu.length && !ergaenzt.length && !avise.length && !ausgangNeu.length ? 'bank' : nurAusgang ? 'ausgang' : 'eingang'; render();
   // Neue Eingangsrechnungen → gleich als Prüfliste im Excel-Look (prüfen, korrigieren, freigeben); alles andere darüber
   const kopf = `${neu.length ? `<p><b>${neu.length}</b> Eingangsrechnung${neu.length === 1 ? '' : 'en'} ${DB.aiOn ? 'von der KI ausgelesen' : 'angelegt (Beträge bitte eintragen – KI nur online)'}.${res.n ? ' ' + res.n + ' Zahlung(en) automatisch zugeordnet.' : ''}</p>` : ''}
+    ${vorjahrNeu.length ? `<div class="note small"><b>${vorjahrNeu.length}</b> noch offene Rechnung${vorjahrNeu.length === 1 ? '' : 'en'} aus dem Vorjahr (${vorjahrNeu.map(r => esc(r.nummer || r.partner || '')).join(', ')}): steh${vorjahrNeu.length === 1 ? 't' : 'en'} bei den offenen Rechnungen (Filter „aus Vorjahr“), zähl${vorjahrNeu.length === 1 ? 't' : 'en'} aber nicht in GuV/BWA 2026.</div>` : ''}
     ${ablageMeldung(ABLAGE_LOG.slice(logStart))}`;
   const weitere = `
     ${ergaenzt.length ? `<p><b>${ergaenzt.length}</b> PDF${ergaenzt.length === 1 ? '' : 's'} an vorhandene Rechnungen gehängt:</p><div class="tw"><table class="tb click"><tbody>${ergaenzt.map(r => `<tr data-act="rechnung" data-id="${r.id}"><td>${r.richtung === 'ausgang' ? '↗ Ausgang' : '↘ Eingang'}</td><td>${esc(r.partner || '')}</td><td class="mono">${esc(r.nummer || '–')}</td><td>${fmtD(r.datum)}</td><td class="num">${fmtE(r.brutto)}</td></tr>`).join('')}</tbody></table></div>` : ''}

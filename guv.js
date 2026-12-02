@@ -23,7 +23,7 @@ function guvDaten(jahr, mitOhneBeleg) {
   const put = (key, m, v, item) => { if (!Z.has(key)) Z.set(key, { w: Array(12).fill(0), items: [] }); const z = Z.get(key); z.w[m] += v; z.items.push({ ...item, v, m }); };
   const inJ = d => d && d.slice(0, 4) === String(jahr), mon = d => +d.slice(5, 7) - 1;
   S.rechnungen.forEach(r => {
-    if (!inJ(r.datum)) return;
+    if (!inJ(r.datum) || istVJ(r)) return;   /* offene Vorjahres-Rechnung: nur Offene Posten, keine Buchung */
     if (DOK_ARTEN.includes(r.art)) return;   // Avis/Mahnung sind keine Buchungen
     // Umsatzsteuer / Vorsteuer je Monat (für die USt-Übersicht unter der GuV)
     if (r.richtung === 'ausgang') { put('§USt', mon(r.datum), +r.mwst || 0, { t: 'r', id: r.id }); put('Umsatzerlöse', mon(r.datum), nettoA(r), { t: 'r', id: r.id }); return; }

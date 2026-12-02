@@ -243,6 +243,7 @@ function filterR(list, f) {
   if (f === 'probleme') return list.filter(x => ['ueber', 'doppelt', 'teil'].includes(x.st.key));
   if (f === 'bezahlt') return list.filter(x => ['bezahlt', 'erledigt', 'extern', 'storno', 'verrechnet'].includes(x.st.key));
   if (f === 'pruefen') return list.filter(x => !x.r.geprueft);
+  if (f === 'vj') return list.filter(x => istVJ(x.r));
   if (String(f).startsWith('s:')) return list.filter(x => x.st.label === f.slice(2) && !DOK_ARTEN.includes(x.r.art));
   if (String(f).startsWith('art:')) return list.filter(x => x.r.art === f.slice(4));
   if (f === 'avis') return list.filter(x => avisZu(x.r.id).length);
@@ -426,6 +427,7 @@ function viewRechnungen(dir) {
     dir === 'eingang' ? [['avis', '📨 mit Zahlungsavis · ' + list.filter(x => avisZu(x.r.id).length).length]] : []);
   const DUP = rDoppelt(dir), dupN = [...DUP.values()].filter(d => d.sicher).length, dupW = DUP.size - dupN;
   if (DUP.size) chipOpts.push(['dup', '⚠ Doppelt? · ' + DUP.size]);
+  const vjN = list.filter(x => istVJ(x.r)).length; if (vjN) chipOpts.push(['vj', 'aus Vorjahr · ' + vjN]);
   const fsel = filtListe(view);
   if (fsel.length) { const treffer = new Set(); fsel.forEach(f => (f === 'dup' ? list.filter(x => DUP.has(x.r.id)) : filterR(list, f)).forEach(x => treffer.add(x))); list = list.filter(x => treffer.has(x)); }
   const q = (UI.q[view] || '').toLowerCase().trim(); if (q) list = list.filter(x => q.split(/\s+/).every(w => textOf(x.r).includes(w)));

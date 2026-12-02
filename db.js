@@ -5,8 +5,12 @@ const S = { rechnungen: [], bank: [], sumup: [], zuordnungen: [], importe: [], k
 const START_DATUM = '2026-01-01';
 const MIT_DATUM = ['rechnungen', 'bank', 'sumup', 'kasse', 'hebebuehne', 'avise'];
 const VOR_START = /\b(19|20)(?:[01]\d|2[0-5])\b/;   // Jahreszahlen bis 2025
+/* Ausnahme: noch offene Rechnungen aus dem Vorjahr (z. B. angemahnt) – stehen bei den offenen Rechnungen, zählen aber nicht in GuV/BWA */
+const VJ_MERK = 'Offen aus dem Vorjahr – zählt nicht in der GuV';
+const istVJ = r => String((r && r.notiz) || '').includes(VJ_MERK);
 const istAlt = (t, r) => {
   if (!MIT_DATUM.includes(t)) return false;
+  if (t === 'rechnungen' && istVJ(r)) return false;
   if (r.datum && String(r.datum) < START_DATUM) return true;
   // Rechnungen ohne Datum oder Überträge/Nummern aus dem Vorjahr („R25-0708“, „Übertrag aus Ende 2025“)
   if (t === 'rechnungen' && (/^\s*R\s?25\s?[-\/]/i.test(r.nummer || '') || /(übertrag|uebertrag|vortrag|aus)\s.*20[0-2][0-5]/i.test((r.partner || '') + ' ' + (r.beschreibung || '')) || (!r.datum && VOR_START.test(r.nummer || '')))) return true;
