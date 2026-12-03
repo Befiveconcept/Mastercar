@@ -137,7 +137,7 @@ function rStatus(r) {
   let hint = null;
   if (erkl) hint = erkl;
   else if (['ueber', 'doppelt', 'teil'].includes(key) && !(key === 'ueber' && /zu viel/i.test(label))) hint = R_ST[key];
-  else if (key === 'ueberfaellig' && !/mahn/i.test(label)) hint = ['überfällig', 'st-late'];
+  else if (key === 'ueberfaellig') { const t = daysBetween(faelligAm(r), todayISO()); hint = [t > 0 ? t + (t === 1 ? ' Tag' : ' Tage') + ' überfällig' : 'überfällig', 'st-late']; }   /* auch bei Mahnung: wie lange schon */
   else if (key === 'bezahlt' && !istBezahltLaut(label)) hint = ['Zahlung gefunden', 'st-ok'];
   if (!hint && gut > 0.005) hint = ['Gutschrift ' + fmtE(gut) + ' verrechnet', 'st-info'];
   return { key, label, cls: ST_CLS(label), hint, erklaert: !!erkl, bezahlt: key === 'extern' ? brutto : paid, offen: key === 'erledigt' || key === 'storno' || key === 'extern' || erkl ? 0 : diff, zahlungen: zs, gutschriften: gs };
