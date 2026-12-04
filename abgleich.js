@@ -149,6 +149,19 @@ function nachbarn(r, pool) {
   return pool.filter(x => x.id !== r.id && x.nummer && ok.has(normNr(x.nummer)));
 }
 const CENT_TOLERANZ = 0.10;   // Rundungs-/Cent-Differenzen bis 10 Cent gelten als bezahlt
+/* Sammelzahlung mit Rechnungsnummern im Text, Summe weicht bis 10 € ab: trotzdem zuordnen, über die Differenz entscheidest du (Info an der Buchung) */
+const DIFF_MAX = 10;
+const DIFF_MERK = 'Differenz – bitte entscheiden';
+const DIFF_NEIN = 'Automatische Zuordnung mit Differenz abgelehnt';   /* steht in bank.notiz → nicht wieder automatisch zuordnen */
+const hatDiffMerk = z => String((z && z.notiz) || '').includes(DIFF_MERK);
+/* Differenz entschieden: Vermerk an den Zuordnungen dieser Buchung durch das Ergebnis ersetzen */
+async function diffErledigt(b, ergebnis) {
+  for (const z of (IDX.zByB.get(b.id) || []).filter(hatDiffMerk)) {
+    const n = String(z.notiz).replace(DIFF_MERK, ergebnis || 'Differenz geprüft').replace(/\s*,\s*$/, '').trim();
+    await DB.update('zuordnungen', z.id, { notiz: n || null });
+  }
+  buildIdx();
+}
 const NOTIZ_RUECK = /zur(ü|ue)ck|erstatt|r(ü|ue)ck(ü|ue)berw|r(ü|ue)ckzahl|gutgeschrieben|verrechnet/i;   // „Doppelte Bezahlung, also 79,99 € zurück“
 // Nach einem Zahlungsfund den Status nachziehen: vollständig bezahlt → „Bezahlt“.
 // „Zu viel / zu wenig / doppelt“ bleibt nur ein Hinweis – das entscheidet ihr selbst (oft sind es Tippfehler in der Beschreibung).
@@ -223,6 +236,13 @@ function bStatus(b) {
   else key = rest <= 0.01 ? 'zugeordnet' : 'teilweise';
   /* Kleiner Rest von Hand ausgebucht (Skonto, Rundung, Mahngebühr …) → gilt als fertig zugeordnet */
   if (key === 'teilweise' && restAus(b)) return { key: 'zugeordnet', label: B_ST.zugeordnet[0], cls: B_ST.zugeordnet[1], hint: ['Rest ' + fmtE(rest) + ' ausgebucht', 'st-info'], rest: 0, restAusgebucht: rest, zuordnungen: zs };
+  /* Automatisch mit kleiner Differenz zugeordnet, noch nicht entschieden: diff > 0 = Zahlung höher als die Rechnungen, < 0 = niedriger */
+  const dz = zs.filter(hatDiffMerk);
+  if (dz.length) {
+    const fehlt = r2(sum([...new Set(dz.map(z => z.rechnung_id))].map(i => IDX.rById && IDX.rById.get(i)).filter(Boolean), r => Math.max(0, rStatus(r).offen)));
+    const diff = rest > 0.01 ? rest : -fehlt;
+    if (Math.abs(diff) > 0.01) return { key, label: B_ST[key][0], cls: B_ST[key][1], hint: ['Differenz ' + fmtE(Math.abs(diff)) + ' – entscheiden', 'st-warn'], rest: Math.max(0, rest), zuordnungen: zs, diff, diffZ: dz };
+  }
   /* Rest gehört laut Verwendungszweck zu einer Rechnung aus einem Vorjahr (R25-…), die nicht in der App ist → erledigt */
   const vj = key === 'teilweise' && (String(b.zweck || '').match(/\bR(1\d|2[0-5])-?\d{3,5}\b/gi) || []);
   if (vj && vj.length) return { key: 'zugeordnet', label: B_ST.zugeordnet[0], cls: B_ST.zugeordnet[1], hint: ['Rest ' + fmtE(rest) + ' für ' + [...new Set(vj)].join(', ') + ' (Vorjahr)', 'st-info'], rest: 0, vorjahrRest: rest, zuordnungen: zs };
@@ -418,6 +438,7 @@ async function autoAbgleich() {
     rec(0, 0, []); return best;
   };
   const skontoUpd = [];
+  let nDiff = 0;   // Sammelzahlungen mit kleiner Differenz (Entscheidung offen)
   function matchPay(pay, kind, pool, restPay, amountOnlyOk = false) {
     const text = (pay.zweck || pay.beschreibung || pay.text || '') + ' ' + (pay.gegenpartei || '');
     const P = prepText(expandNr(text)), NS = new Set(nameTok(text));
@@ -459,6 +480,14 @@ async function autoAbgleich() {
       if (ex.length === 1) { add(ex[0], pay, kind, restPay, 'Rechnungsnummer und Betrag'); return true; }
       const ts = !ex.length && teilsumme(open, restPay);
       if (ts) { ts.forEach(r => add(r, pay, kind, restR(r), 'Sammelzahlung (Rechnungsnummer, Summe)')); return true; }
+      /* Summe weicht höchstens 10 € ab: alle genannten offenen Rechnungen zuordnen (älteste zuerst), die Differenz bleibt als Info an der Buchung.
+         Abbuchung etwas KLEINER als die Rechnungen (Skonto bis 2 € bzw. 3 %) übernimmt weiter verrechnungAusZweck. */
+      const d = r2(restPay - tot), skontoFall = kind === 'bank' && pay.betrag < 0 && d < 0 && (-d <= 2 || -d <= 0.031 * tot);
+      if (open.length && Math.abs(d) > 0.01 && Math.abs(d) <= DIFF_MAX && !skontoFall && open.every(r => partnerPasst(r, pay, NS)) && !String(pay.notiz || '').includes(DIFF_NEIN)) {
+        let frei = restPay;
+        open.slice().sort((a, b) => (a.datum || '').localeCompare(b.datum || '')).forEach(r => { const a = Math.min(restR(r), frei); add(r, pay, kind, a, 'Sammelzahlung (mehrere Rechnungsnummern), ' + DIFF_MERK); frei = r2(frei - a); });
+        nDiff++; return true;
+      }
       return false; // unklar → von Hand
     }
     const openPool = pool.filter(r => restR(r) > 0.005 && !(r.datum && pay.datum && daysBetween(r.datum, pay.datum) < -5));
@@ -623,7 +652,7 @@ async function autoAbgleich() {
   // Status aus der Liste („Offen“, „Mahnung“, „Abbuchung offen“ …) auf „Bezahlt“ setzen, wenn die Zahlung jetzt vollständig gefunden ist
   const fertig = S.rechnungen.filter(r => !DOK_ARTEN.includes(r.art) && !istBezahltLaut(r.status_excel) && !istStornoLaut(r.status_excel) && ['bezahlt', 'verrechnet'].includes(rStatus(r).key));
   if (fertig.length) { for (let i = 0; i < fertig.length; i += 10) await Promise.all(fertig.slice(i, i + 10).map(r => DB.update('rechnungen', r.id, { status_excel: 'Bezahlt' }))); buildIdx(); }
-  return { verrechnet: nVerr, avis: nAvis + nAvis2, rueck: nRueck, n: newZ.length, links, excel: nExcel, hr: hrJobs.length, geteilt: zUpd.length };
+  return { verrechnet: nVerr, avis: nAvis + nAvis2, rueck: nRueck, n: newZ.length, links, excel: nExcel, hr: hrJobs.length, geteilt: zUpd.length, diff: nDiff };
 }
 
 /* ---------- Verrechnung laut Verwendungszweck ----------
@@ -727,6 +756,7 @@ function abgleichBericht(res) {
   openSheet({ title: 'Abgleich fertig', wide: true, noOk: true, html: `
     <p>${res.n ? `✓ <b>${res.n}</b> Zahlung${res.n === 1 ? '' : 'en'} neu zugeordnet` : 'Nichts Neues eindeutig zuzuordnen'}${res.links ? ` · ${res.links} SumUp-Umsätze mit Auszahlungen verknüpft` : ''}.</p>
     ${res.avis || res.rueck || res.excel || res.geteilt || res.hr ? `<p class="small">${[res.avis ? `${res.avis} Zahlungsavise (Sammel-Lastschriften) den Rechnungen zugeordnet` : '', res.rueck ? `${res.rueck} Rücklastschriften: Rechnung auf die neue Zahlung umgehängt` : '', res.excel ? `${res.excel} Rechnungen, die laut Excel bezahlt sind, ihre Bankbuchung gefunden` : '', res.geteilt ? `${res.geteilt} Sammelzahlungen auf mehrere Rechnungen aufgeteilt` : '', res.hr ? `${res.hr} Abbuchungen von Krankenkassen/Lohn als Personalkosten ohne Rechnung eingeordnet` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
+    ${(() => { const l = S.bank.filter(b => bStatus(b).diff).sort((a, b) => b.datum.localeCompare(a.datum)); return l.length ? `<div class="note small"><b>⚠ ${l.length} Sammelzahlung${l.length === 1 ? '' : 'en'} mit kleiner Differenz zugeordnet</b> – bitte öffnen und entscheiden, was mit der Differenz passiert:<div class="tw"><table class="tb click"><tbody>${l.map(b => { const df = bStatus(b).diff; return `<tr data-act="bank" data-id="${b.id}"><td>${fmtD(b.datum)}</td><td class="num">${fmtE(b.betrag)}</td><td>${esc((b.gegenpartei || '').slice(0, 32))}</td><td class="neg">Differenz ${fmtE(Math.abs(df))} (${df > 0 ? 'Zahlung höher' : 'Zahlung niedriger'} als die Rechnungen)</td></tr>`; }).join('')}</tbody></table></div></div>` : ''; })()}
     ${(() => { const n = S.rechnungen.filter(r => rStatus(r).key === 'extern' && !DOK_ARTEN.includes(r.art)).length; return n ? `<p class="small muted">${n} Rechnungen stehen in der Excel auf „bezahlt“, aber es gibt keine Bankbuchung mit passendem Namen und Betrag. Bei diesen „Zahlung zuordnen“ öffnen und nach Name oder Betrag suchen.</p>` : ''; })()}
     <p class="small">${von ? `Bankumsätze in der App: <b>${fmtD(von)} – ${fmtD(bis)}</b> (${S.bank.length}).` : '<b>Noch keine Bankumsätze importiert.</b>'}${fehlM.length ? ` <span class="neg">Ohne einen einzigen Bankumsatz: ${fehlM.join(', ')} – diesen Zeitraum bitte als Bank-CSV nachladen, sonst finden die Rechnungen daraus keine Zahlung.</span>` : ''}${vorBank ? ` ${vorBank} offene Eingangsrechnungen sind älter als die Bankdaten.` : ''}</p>
     ${ein.length ? `<details open><summary><b>${ein.length}</b> Geldeingänge auf der Bank noch ohne Rechnung</summary><div class="tw"><table class="tb click"><tbody>${ein.map(zeile).join('')}</tbody></table></div></details>` : '<p>✓ Alle Geldeingänge auf der Bank sind zugeordnet.</p>'}

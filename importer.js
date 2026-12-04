@@ -274,6 +274,7 @@ async function runImport(type, fileName, { out, skipped }) {
       title: 'Import fertig', noOk: true, html: `
       <p><b>${added.length}</b> neu übernommen${doppelt ? ` · <b>${doppelt}</b> waren schon vorhanden und wurden übersprungen` : ''}${skipped.length ? ` · ${skipped.length} Zeilen ohne Inhalt/Summen ignoriert` : ''}.</p>
       ${res.n ? `<p>✓ Automatischer Abgleich: <b>${res.n}</b> Zahlung${res.n === 1 ? '' : 'en'} zugeordnet.</p>` : ''}
+      ${res.diff ? `<p class="note small">⚠ <b>${res.diff}</b> Sammelzahlung${res.diff === 1 ? '' : 'en'} mit kleiner Differenz (bis 10 €) zugeordnet – unter Bank stehen sie mit „Differenz … – entscheiden“. Öffnen und festlegen, was mit der Differenz passiert.</p>` : ''}
       ${dupInFile.length ? `<div class="warn">⚠ Doppelte Rechnungsnummer in der Datei: ${dupInFile.slice(0, 15).map(esc).join(', ')}${dupInFile.length > 15 ? ' …' : ''} – nur der erste Eintrag wurde übernommen.</div>` : ''}
       ${changed.length ? `<div class="warn">⚠ ${changed.length} Rechnung${changed.length === 1 ? '' : 'en'} gibt es schon mit anderem Betrag: ${changed.slice(0, 10).map(r => esc(r.nummer) + ' (jetzt ' + fmtE(r.brutto) + ', gespeichert ' + fmtE(have.get(r.schluessel).brutto) + ')').join(', ')}. Bitte von Hand prüfen.</div>` : ''}`
     });

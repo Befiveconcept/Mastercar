@@ -367,7 +367,7 @@ async function eingangDrop(fileList) {
   const nurAusgang = (ausgangNeu.length || ergaenzt.some(r => r.richtung === 'ausgang')) && !neu.length && !avise.length && !ergaenzt.some(r => r.richtung === 'eingang');
   busy(false); UI.view = auszuege.length && !neu.length && !ergaenzt.length && !avise.length && !ausgangNeu.length ? 'bank' : nurAusgang ? 'ausgang' : 'eingang'; render();
   // Neue Eingangsrechnungen → gleich als Prüfliste im Excel-Look (prüfen, korrigieren, freigeben); alles andere darüber
-  const kopf = `${neu.length ? `<p><b>${neu.length}</b> Eingangsrechnung${neu.length === 1 ? '' : 'en'} ${DB.aiOn ? 'von der KI ausgelesen' : 'angelegt (Beträge bitte eintragen – KI nur online)'}.${res.n ? ' ' + res.n + ' Zahlung(en) automatisch zugeordnet.' : ''}</p>` : ''}
+  const kopf = `${neu.length ? `<p><b>${neu.length}</b> Eingangsrechnung${neu.length === 1 ? '' : 'en'} ${DB.aiOn ? 'von der KI ausgelesen' : 'angelegt (Beträge bitte eintragen – KI nur online)'}.${res.n ? ' ' + res.n + ' Zahlung(en) automatisch zugeordnet.' : ''}${res.diff ? ` <b class="neg">⚠ ${res.diff} Sammelzahlung(en) mit Differenz bis 10 € – bitte unter Bank öffnen und entscheiden.</b>` : ''}</p>` : ''}
     ${vorjahrNeu.length ? `<div class="note small"><b>${vorjahrNeu.length}</b> noch offene Rechnung${vorjahrNeu.length === 1 ? '' : 'en'} aus dem Vorjahr (${vorjahrNeu.map(r => esc(r.nummer || r.partner || '')).join(', ')}): steh${vorjahrNeu.length === 1 ? 't' : 'en'} bei den offenen Rechnungen (Filter „aus Vorjahr“), zähl${vorjahrNeu.length === 1 ? 't' : 'en'} aber nicht in GuV/BWA 2026.</div>` : ''}
     ${ablageMeldung(ABLAGE_LOG.slice(logStart))}`;
   const weitere = `

@@ -268,7 +268,7 @@ function restAusbuchen(b, rest, fertig) {
       const vermerk = 'Rest ausgebucht' + (kosten ? ' (Kosten)' : '') + ': ' + fd.g + (fd.t ? ' – ' + fd.t.replace(/·/g, '-') : '');
       const alt = String(b.notiz || '').replace(RESTAUS_RX, '').replace(/^\s*·\s*|\s*·\s*$/g, '').trim();
       await DB.update('bank', b.id, { notiz: [alt, vermerk].filter(Boolean).join(' · '), ...(kosten ? { kostenart: fd.ka || 'sonstige Kosten' } : {}) });
-      buildIdx(); toast('Rest ausgebucht.'); closeSheet(); if (fertig) setTimeout(fertig, 0); return false;   /* Buchung danach frisch öffnen */
+      buildIdx(); await diffErledigt(b, 'Differenz ausgebucht: ' + fd.g); toast('Rest ausgebucht.'); closeSheet(); if (fertig) setTimeout(fertig, 0); return false;   /* Buchung danach frisch öffnen */
     } });
 }
 async function bankDetail(id) {
@@ -291,6 +291,11 @@ async function bankDetail(id) {
     ${b.art === 'sumup' && !st.zuordnungen.length ? '' : `<h4>Zugeordnete Rechnungen</h4>`}
     ${b.art === 'sumup' && !st.zuordnungen.length ? '' : st.zuordnungen.length ? `<ul class="pays">${st.zuordnungen.map(z => { const r = S.rechnungen.find(x => x.id === z.rechnung_id); return `<li><span><a href="#" data-r="${z.rechnung_id}">${esc((r?.nummer || '') + ' · ' + (r?.partner || ''))}</a>${z.notiz ? ' <small class="muted">· ' + esc(z.notiz) + '</small>' : ''}</span><b>${fmtE(z.betrag)}</b><button class="icon-btn" data-delz="${z.id}" title="Lösen">✕</button></li>`; }).join('')}</ul>` : '<p class="muted small">Noch keine.</p>'}
     ${st.restAusgebucht ? `<p class="note small">✓ ${esc((String(b.notiz || '').match(RESTAUS_RX) || [''])[0])} · ${fmtE(st.restAusgebucht)} <button class="btn sm" data-a="restzurueck">Rückgängig</button></p>`
+      : st.diff ? `<div class="note small"><b>⚠ Automatisch zugeordnet mit Differenz ${fmtE(Math.abs(st.diff))}</b> – die Buchung ist ${st.diff > 0 ? 'höher' : 'niedriger'} als die Summe der Rechnungen aus dem Verwendungszweck. Was passiert mit der Differenz?
+          <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${st.diff > 0
+            ? `<button class="btn sm primary" data-a="restaus">Differenz ausbuchen (${inc ? 'Rundung, Überzahlung …' : 'Gebühr, Rundung …'})</button><button class="btn sm" data-a="diffok">Bleibt offen – ordne ich später zu</button>`
+            : `<button class="btn sm primary" data-a="diffsk">Als Nachlass/Skonto abziehen – Rechnung gilt als bezahlt</button><button class="btn sm" data-a="diffok">Rest der Rechnung bleibt offen</button>`}
+            <button class="btn sm" data-a="diffloes">Zuordnung lösen (mache ich von Hand)</button></div></div>`
       : st.key === 'teilweise' ? `<p class="note small">Rest <b>${fmtE(st.rest)}</b> ist keiner Rechnung zugeordnet (z. B. Skonto, Rundung, Mahngebühr). <button class="btn sm" data-a="restaus">Rest ausbuchen</button></p>` : ''}
     ${st.rest > 0.005 && !b.art ? `<h4>Passende Rechnungen ${st.zuordnungen.length ? '(Rest ' + fmtE(st.rest) + ')' : ''}</h4>
       <p class="small muted">Eine Buchung für mehrere Rechnungen (Sammelzahlung)? Rechnungen anhaken und unten „Ausgewählte zuordnen“.</p>
@@ -353,6 +358,22 @@ async function bankDetail(id) {
       again(); return toast(l.length + ' Rechnungen zugeordnet.');
     }
     if (t.closest('[data-a=restaus]')) return restAusbuchen(b, st.rest, again);
+    /* Differenz aus der automatischen Sammelzahlung entscheiden */
+    if (t.closest('[data-a=diffok]')) { await diffErledigt(b, st.diff > 0 ? 'Differenz ' + fmtE(st.diff) + ' bleibt offen' : 'Rest bleibt offen'); toast('Gemerkt – Differenz bleibt offen.'); return again(); }
+    if (t.closest('[data-a=diffsk]')) {
+      const ids = [...new Set(st.diffZ.map(z => z.rechnung_id))];
+      for (const id of ids) { const r = S.rechnungen.find(x => x.id === id), o = r ? rStatus(r).offen : 0; if (!r || o <= 0.005) continue;
+        await DB.update('rechnungen', r.id, { skonto: r2((+r.skonto || 0) + o), notiz: [r.notiz, 'Differenz ' + fmtE(o) + ' als Nachlass/Skonto abgezogen (Zahlung vom ' + fmtD(b.datum) + ')'].filter(Boolean).join(' · ') }); }
+      buildIdx(); await diffErledigt(b, 'Differenz als Nachlass/Skonto'); await statusNachziehen(ids); toast('Differenz als Nachlass abgezogen.'); return again();
+    }
+    if (t.closest('[data-a=diffloes]')) {
+      if (!confirm('Die automatische Zuordnung dieser Buchung lösen? Sie wird danach nicht wieder automatisch mit Differenz zugeordnet.')) return;
+      const ids = [...new Set(st.diffZ.map(z => z.rechnung_id))];
+      await DB.remove('zuordnungen', st.diffZ.map(z => z.id));
+      await DB.update('bank', id, { notiz: [b.notiz, DIFF_NEIN].filter(Boolean).join(' · ') });
+      buildIdx(); for (const rid of ids) { const o = S.rechnungen.find(y => y.id === rid); if (o && istBezahltLaut(o.status_excel) && !(IDX.zByR.get(rid) || []).length) await DB.update('rechnungen', rid, { status_excel: o.zahlart === 'sepa' ? 'Abbuchung offen' : 'Offen' }); }
+      toast('Zuordnung gelöst.'); return again();
+    }
     if (t.closest('[data-a=restzurueck]')) { await DB.update('bank', id, { notiz: String(b.notiz || '').replace(RESTAUS_RX, '').replace(/^\s*·\s*|\s*·\s*$/g, '').trim() || null }); buildIdx(); toast('Rest wieder offen.'); return again(); }
     if (t.closest('[data-a=kika]')) {
       t.disabled = true; t.textContent = '✨ KI überlegt …';

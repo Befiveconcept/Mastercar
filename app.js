@@ -439,7 +439,7 @@ async function start() {
     busy(true, 'Lade Daten …'); await DB.loadAll(); bankIbanFix(); await avisUmzug().catch(e => console.warn(e)); await ausgangNamenAngleichen().catch(e => console.warn(e)); busy(false);
     shell(); render();
     // Beim Öffnen still nachgleichen: was seit dem letzten Mal neu dazugekommen ist (z. B. Rechnung nach der Bankbuchung)
-    setTimeout(() => autoAbgleich().then(r => { if (r.n || r.links) { render(); toast(`Abgleich: ${r.n} Zahlung${r.n === 1 ? '' : 'en'} neu zugeordnet.`); } }).catch(e => console.warn(e)), 1500);
+    setTimeout(() => autoAbgleich().then(r => { if (r.n || r.links) { render(); toast(`Abgleich: ${r.n} Zahlung${r.n === 1 ? '' : 'en'} neu zugeordnet.` + (r.diff ? ` ⚠ ${r.diff} Sammelzahlung${r.diff === 1 ? '' : 'en'} mit Differenz – bitte unter Bank entscheiden.` : '')); } }).catch(e => console.warn(e)), 1500);
     if (S._fehlt) setTimeout(() => toast('Bitte in Supabase noch „02_erweiterung.sql“ ausführen – sonst fehlen Kassenbuch, To-Dos und Hebebühne.', 9000), 600);
     // Einladungs- oder Passwort-vergessen-Link: gleich ein eigenes Passwort setzen lassen
     if (DB.cloud && /type=(recovery|invite|signup|magiclink)/.test(START_HASH)) { A.pw(); history.replaceState(null, '', location.pathname); }
