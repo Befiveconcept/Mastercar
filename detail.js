@@ -6,17 +6,54 @@ const payLabel = z => {
   return `Bar ${fmtD(z.datum)}`;
 };
 
+/* ---------- Mahnungen ↔ Rechnungen ---------- */
+// Rechnungen, zu denen ein Mahnschreiben (Art „Mahnung“) gehört: verknüpfte Rechnung, sonst über die Nummern im Eintrag
+function mahnRechnungen(m) {
+  const re = x => x.id !== m.id && x.richtung === m.richtung && !['Mahnung', 'Zahlungsavis'].includes(x.art);
+  const o = m.bezug_id && S.rechnungen.find(x => x.id === m.bezug_id && re(x));
+  const nrn = String(m.nummer || '').split(/\s*,\s*/).map(normNr).filter(n => n.length >= 3);
+  const l = S.rechnungen.filter(x => re(x) && x.nummer && nrn.includes(normNr(x.nummer)));
+  return [...new Set([o, ...l].filter(Boolean))];
+}
+// Aus einer Mahnung angelegter Platzhalter: passende echte Rechnung desselben Lieferanten (gleiche Nummer, oder Betrag gleich bzw. bis 15 € kleiner = ohne Mahngebühr)
+function mahnEchteKandidaten(r) {
+  const NS = new Set(nameTok(r.partner || '')), br = +r.brutto || 0;
+  return S.rechnungen.filter(x => x.id !== r.id && x.richtung === r.richtung && !['Mahnung', 'Zahlungsavis'].includes(x.art) && !DOK_ARTEN.includes(x.art) && !String(x.notiz || '').includes(MAHN_MERK) && (+x.brutto || 0) > 0
+    && ((x.nummer && r.nummer && normNr(x.nummer) === normNr(r.nummer)) || (nameHit(x.partner, NS) && br - x.brutto >= -0.01 && br - x.brutto <= 15)))
+    .sort((a, b) => Math.abs(br - a.brutto) - Math.abs(br - b.brutto) || Math.abs(daysBetween(a.datum || r.datum, r.datum)) - Math.abs(daysBetween(b.datum || r.datum, r.datum))).slice(0, 4);
+}
+// Platzhalter → Mahnschreiben (Betrag 0, mit der echten Rechnung verknüpft); Mahnstatus, Mahn-Notizen und Zahlungen gehen an die echte Rechnung
+async function mahnZusammenfuehren(p, echt) {
+  const stufe = Math.max(MSTUFE[p.status_excel] || 0, MSTUFE[echt.status_excel] || 0);
+  const teile = String(p.notiz || '').split(' · ').map(s => s.trim()).filter(s => s && s !== MAHN_MERK && !String(echt.notiz || '').includes(s));
+  const pe = { notiz: [echt.notiz, ...teile].filter(Boolean).join(' · ') || null };
+  if (stufe && !istBezahltLaut(echt.status_excel) && !istStornoLaut(echt.status_excel)) pe.status_excel = MLABEL[stufe - 1];
+  await DB.update('rechnungen', echt.id, pe);
+  for (const z of S.zuordnungen.filter(z => z.rechnung_id === p.id)) await DB.update('zuordnungen', z.id, { rechnung_id: echt.id });
+  if (p.datei) await DB.update('rechnungen', p.id, { art: 'Mahnung', brutto: 0, netto: 0, mwst: 0, skonto: null, bezug_id: echt.id, nummer: echt.nummer || p.nummer, erledigt: false,
+    notiz: `${p.status_excel && MSTUFE[p.status_excel] ? p.status_excel : 'Mahnung'} zu ${echt.nummer || '?'}` + (Math.abs((+p.brutto || 0) - (+echt.brutto || 0)) > 0.005 ? ` · gemahnter Betrag ${fmtE(p.brutto)}` : '') });
+  else await DB.remove('rechnungen', p.id);
+  buildIdx();
+}
+
 async function rechnungDetail(id) {
   buildIdx();
   const r = S.rechnungen.find(x => x.id === id); if (!r) return;
   const st = rStatus(r), isA = r.richtung === 'ausgang';
   // „bezahlt laut Liste“, aber keine Buchung verknüpft → passende freie Buchungen zum Öffnen/Zuordnen anbieten
   const ezv = st.key === 'extern' && !st.zahlungen.length ? zahlungVorschlaege(r, { ...st, offen: sollOf(r) }).filter(x => x.s >= 50).slice(0, 3) : [];
+  /* Mahnschreiben → die angemahnte(n) Rechnung(en) mit ihrer PDF; Platzhalter aus einer Mahnung → die echte Rechnung, falls schon da */
+  const istMahnDok = r.art === 'Mahnung', istPlatz = typeof MAHN_MERK !== 'undefined' && String(r.notiz || '').includes(MAHN_MERK);
+  const mahnRe = istMahnDok ? mahnRechnungen(r) : [], echteK = istPlatz ? mahnEchteKandidaten(r) : [];
+  const reZeile = (x, knopf) => `<li><span><span data-act="rechnung" data-id="${x.id}" style="cursor:pointer;text-decoration:underline"><b>${esc(x.nummer || 'ohne Nr.')}</b> · ${esc(x.partner || '')} · ${fmtD(x.datum)}</span> ·${esc(x.status_excel || '')}</span><b>${fmtE(x.brutto)}</b>${x.datei ? `<button class="btn sm primary" data-act="rechnung" data-id="${x.id}">📄 Rechnungs-PDF öffnen</button>` : '<span class="small muted">noch ohne PDF</span>'}${knopf || ''}</li>`;
+  const mahnBox = istMahnDok ? `<div class="note"><b>Angemahnte Rechnung${mahnRe.length === 1 ? '' : 'en'}</b>${mahnRe.length ? `<ul class="pays">${mahnRe.map(x => reZeile(x)).join('')}</ul>` : '<p class="small">Keine Rechnung dazu gefunden – sobald die Rechnung hochgeladen ist, erscheint sie hier.</p>'}<span class="small muted">Rechts siehst du das Mahnschreiben.</span></div>`
+    : istPlatz ? `<div class="warn"><b>Dieser Eintrag wurde aus einer Mahnung angelegt</b> – die PDF rechts ist das Mahnschreiben, nicht die Rechnung.${echteK.length ? ` Die echte Rechnung ist wohl schon da:<ul class="pays">${echteK.map(x => reZeile(x, `<button class="btn sm" data-mzus="${x.id}" title="Diesen Eintrag in ein Mahnschreiben zu dieser Rechnung umwandeln">↔ Mahnung an diese Rechnung hängen</button>`)).join('')}</ul><span class="small">„Mahnung an diese Rechnung hängen“: Mahnstatus und Notizen gehen an die echte Rechnung, dieser Eintrag wird zum Mahnschreiben (Betrag 0) und zählt nicht mehr doppelt.</span>` : ' Lade die Rechnungs-PDF hoch oder zieh sie in dieses Fenster, dann wird sie hier ergänzt.'}</div>` : '';
   const d = openSheet({
-    title: (isA ? 'Kundenrechnung ' : 'Lieferantenrechnung ') + (r.nummer || ''), wide: true, noOk: true, html: `
+    title: (istMahnDok ? (r.status_excel || 'Mahnung') + ' ' : isA ? 'Kundenrechnung ' : 'Lieferantenrechnung ') + (r.nummer || ''), wide: true, noOk: true, html: `
     <div class="det ${r.datei ? 'with-doc' : ''}">
       <div>
         <div class="det-head"><label class="small muted">Status</label> ${stSelect(r)}${st.hint ? ` <span class="badge ${st.hint[1]} hint">${esc(st.hint[0])}</span>` : ''}</div>
+        ${mahnBox}
         ${(() => { const du = rDoppelt(r.richtung).get(r.id); if (!du) return '';
           return `<div class="warn">⚠ ${du.sicher ? 'Doppelt erfasst' : 'Wahrscheinlich doppelt erfasst'} – gleicher Eintrag:<ul class="pays">${du.mit.map(x => `<li data-act="rechnung" data-id="${x.id}" style="cursor:pointer"><span>${esc(x.nummer || 'ohne Nr.')} · ${esc(x.partner || '')} · ${fmtD(x.datum)}${x.status_excel ? ' · ' + esc(x.status_excel) : ''}${(IDX.zByR.get(x.id) || []).length ? ' · Zahlung zugeordnet' : ''}${x.datei ? ' · mit PDF' : ''}</span><b>${fmtE(x.brutto)}</b></li>`).join('')}</ul><span class="small">Den überzähligen Eintrag löschen (am besten den ohne Zahlung und ohne PDF). Ist es keine Doppelung, in die Notiz „kein Duplikat“ schreiben.</span></div>`; })()}
         <dl class="dl">
@@ -83,6 +120,10 @@ async function rechnungDetail(id) {
     const ez = e.target.closest('[data-ez]'); if (ez) { const x = ezv[+ez.dataset.ez]; await zuordnen(r, x.p, x.kind, Math.min(x.rest, sollOf(r))); toast('Zugeordnet.'); return again(); }
     const zo = e.target.closest('[data-zoeffnen]');
     if (zo) { e.preventDefault(); const z = S.zuordnungen.find(x => x.id === zo.dataset.zoeffnen); if (z) { if (z.bank_id) return bankDetail(z.bank_id); if (z.sumup_id) return sumupDetail(z.sumup_id); if (z.kasse_id) return kasseDetail(z.kasse_id); } return; }
+    const mz = e.target.closest('[data-mzus]');
+    if (mz) { const echt = S.rechnungen.find(x => x.id === mz.dataset.mzus); if (!echt) return;
+      if (!confirm(`Diesen Eintrag (${r.nummer || 'ohne Nr.'}, ${fmtE(r.brutto)}) als Mahnschreiben an die Rechnung ${echt.nummer || ''} (${fmtE(echt.brutto)}) hängen?\n\nDer Mahnstatus geht an die echte Rechnung, dieser Eintrag zählt danach nicht mehr als eigene Rechnung.`)) return;
+      await mahnZusammenfuehren(r, echt); toast('Mahnung an ' + (echt.nummer || 'die Rechnung') + ' gehängt.'); render(); return rechnungDetail(echt.id); }
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
     if (a === 'pay') return zahlungPicker(r);
     if (a === 'bar') {

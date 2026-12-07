@@ -1,6 +1,9 @@
 /* Mastercar Finanzen · Datenhaltung: Supabase (online) oder Browser-Speicher (Demo-Modus) */
 const TABLES = ['rechnungen', 'bank', 'sumup', 'zuordnungen', 'importe', 'kasse', 'todos', 'hebebuehne', 'avise'];
-const S = { rechnungen: [], bank: [], sumup: [], zuordnungen: [], importe: [], kasse: [], todos: [], hebebuehne: [], avise: [], einstellungen: {}, user: null };
+const S = { rechnungen: [], entwuerfe: [], bank: [], sumup: [], zuordnungen: [], importe: [], kasse: [], todos: [], hebebuehne: [], avise: [], einstellungen: {}, user: null };
+/* Hochgeladen, aber noch nicht freigegeben = Entwurf: liegt nur in S.entwuerfe (Prüfliste), zählt nirgends mit – kein Abgleich, keine Listen, keine GuV */
+const istEntwurf = r => String((r && r.quelle) || '').startsWith('entwurf');
+const alleRechnungen = () => S.rechnungen.concat(S.entwuerfe);
 // Die Software arbeitet nur mit Daten ab 2026 – Älteres wird beim Import übersprungen und beim Laden ausgeblendet (bleibt in der Datenbank)
 const START_DATUM = '2026-01-01';
 const MIT_DATUM = ['rechnungen', 'bank', 'sumup', 'kasse', 'hebebuehne', 'avise'];
@@ -27,7 +30,8 @@ const DB = (() => {
   /* ---------- Demo-Modus: localStorage + IndexedDB für Dateien ---------- */
   const LS = 'mastercar-finanzen-v1';
   const local = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } };
-  const saveLocal = () => { try { const o = {}; TABLES.forEach(t => o[t] = S[t]); o.einstellungen = S.einstellungen; localStorage.setItem(LS, JSON.stringify(o)); } catch (e) { toast('Browser-Speicher voll – bitte Supabase einrichten.'); } };
+  const trennen = () => { const a = alleRechnungen(); S.rechnungen = a.filter(r => !istEntwurf(r)); S.entwuerfe = a.filter(istEntwurf); };
+  const saveLocal = () => { try { const o = {}; TABLES.forEach(t => o[t] = S[t]); o.rechnungen = alleRechnungen(); o.einstellungen = S.einstellungen; localStorage.setItem(LS, JSON.stringify(o)); } catch (e) { toast('Browser-Speicher voll – bitte Supabase einrichten.'); } };
   const idb = () => new Promise((res, rej) => { const r = indexedDB.open('mastercar-belege', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = rej; });
   const idbPut = async (k, v) => { const d = await idb(); return new Promise((res, rej) => { const tx = d.transaction('f', 'readwrite'); tx.objectStore('f').put(v, k); tx.oncomplete = res; tx.onerror = rej; }); };
   const idbGet = async k => { const d = await idb(); return new Promise((res, rej) => { const r = d.transaction('f').objectStore('f').get(k); r.onsuccess = () => res(r.result); r.onerror = rej; }); };
@@ -63,11 +67,13 @@ const DB = (() => {
     return p.split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
   }
   async function loadAll() {
-    if (!cloud) { const o = local(); TABLES.forEach(t => S[t] = (o[t] || []).filter(r => abStart(t, r))); S.einstellungen = o.einstellungen || {}; S.meName = 'Demo'; return; }
+    S.entwuerfe = [];
+    if (!cloud) { const o = local(); TABLES.forEach(t => S[t] = (o[t] || []).filter(r => abStart(t, r))); trennen(); S.einstellungen = o.einstellungen || {}; S.meName = 'Demo'; return; }
     // Tabellen der Erweiterung (02_erweiterung.sql) dürfen noch fehlen – dann leer und Hinweis
     const res = await Promise.all(TABLES.map(t => selectAll(t).catch(e => { if (['kasse', 'todos', 'hebebuehne', 'avise'].includes(t)) { S._fehlt = (S._fehlt || []).concat(t); return []; } throw e; })));
     TABLES.forEach((t, i) => S[t] = res[i].filter(r => abStart(t, r)));
-    const { data } = await sb.from('einstellungen').select('*');
+    trennen();
+    const { data }= await sb.from('einstellungen').select('*');
     S.einstellungen = Object.fromEntries((data || []).map(r => [r.schluessel, r.wert]));
     const { data: tm } = await sb.from('team').select('email,name');
     S.team = tm || [];
@@ -87,8 +93,9 @@ const DB = (() => {
     if (t === 'zuordnungen') { rows = ohneDoppelte(rows); if (!rows.length) return []; }   // dieselbe Rechnung nie zweimal an dieselbe Zahlung
     const key = CONFLICT[t];
     if (!cloud) {
-      const have = new Set(key ? S[t].map(r => r[key]).filter(Boolean) : []); const added = [];
+      const have = new Set(key ? (t === 'rechnungen' ? alleRechnungen() : S[t]).map(r => r[key]).filter(Boolean) : []); const added = [];
       rows.forEach(r => { if (key && r[key] && have.has(r[key])) return; const n = { id: r.id || uid(), created_at: new Date().toISOString(), ...r }; if (key && r[key]) have.add(r[key]); S[t].push(n); added.push(n); });
+      if (t === 'rechnungen') trennen();
       saveLocal(); return added;
     }
     const added = [];
@@ -104,7 +111,7 @@ const DB = (() => {
       }
       if (error) throw error; added.push(...(data || []));
     }
-    S[t].push(...added); return added;
+    S[t].push(...added); if (t === 'rechnungen') trennen(); return added;
   }
   async function update(t, id, patch) {
     patch = clean(patch);
@@ -117,13 +124,14 @@ const DB = (() => {
       }
       if (error) throw error;
     }
-    const r = S[t].find(x => x.id === id); if (r) Object.assign(r, patch);
+    const r = (t === 'rechnungen' ? alleRechnungen() : S[t]).find(x => x.id === id); if (r) Object.assign(r, patch);
+    if (t === 'rechnungen' && 'quelle' in patch) trennen();   /* Freigabe: Entwurf → echte Rechnung */
     if (!cloud) saveLocal();
   }
   async function remove(t, ids) {
     ids = [].concat(ids); if (!ids.length) return;
     if (cloud) for (let i = 0; i < ids.length; i += 200) { const { error } = await sb.from(t).delete().in('id', ids.slice(i, i + 200)); if (error) throw error; }
-    const set = new Set(ids); S[t] = S[t].filter(r => !set.has(r.id));
+    const set = new Set(ids); S[t] = S[t].filter(r => !set.has(r.id)); if (t === 'rechnungen') S.entwuerfe = S.entwuerfe.filter(r => !set.has(r.id));
     // abhängige Zuordnungen wie in der Datenbank (on delete cascade) auch im Speicher entfernen
     if (t === 'rechnungen') { S.zuordnungen = S.zuordnungen.filter(z => !set.has(z.rechnung_id)); S.todos.forEach(x => { if (set.has(x.rechnung_id)) x.rechnung_id = null; }); }
     if (t === 'kasse') S.zuordnungen = S.zuordnungen.filter(z => !set.has(z.kasse_id));
@@ -195,7 +203,7 @@ const DB = (() => {
     try { return JSON.parse(s); } catch (e) { throw Object.assign(new Error('Antwort war kein JSON'), { code: 'bad_json' }); }
   }
   // Demo: alles löschen
-  function resetLocal() { if (!cloud) { localStorage.removeItem(LS); TABLES.forEach(t => S[t] = []); S.einstellungen = {}; } }
+  function resetLocal() { if (!cloud) { localStorage.removeItem(LS); TABLES.forEach(t => S[t] = []); S.entwuerfe = []; S.einstellungen = {}; } }
 
   return { cloud, aiOn, init, signIn, signOut, resetPw, setPw, isStaff, loadAll, insert, update, remove, setSetting, upload, fileUrl, removeFile, ai, aiJson, resetLocal, saveLocal, get sb() { return sb; } };
 })();

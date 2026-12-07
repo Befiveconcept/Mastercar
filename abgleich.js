@@ -16,7 +16,9 @@ const B_AUTO = {
   vorjahr: ['Gehört zu 2025', 'st-info'], rueck: ['Rücklastschrift', 'st-info'], erstattung: ['Erstattung (ohne Rechnung)', 'st-info'],
   steuer: ['Steuer-Erstattung', 'st-info'], darlehen: ['Darlehen / Tilgung', 'st-info'], gebuehr: ['Bankgebühr', 'st-info'], rueckzahlung: ['Rückzahlung an Kunden', 'st-info'], durchlaufend: ['Durchlaufender Posten (TÜV …)', 'st-info'], laufend: ['Laufende Kosten (ohne Rechnung)', 'st-info'],
 };
-const LAUFEND_RX = /\bgehalt|\blohn\b|lohnzahlung|krankenkasse|krankenversicherung|\bbeitr(a|ä|ae)g|sozialversicherung|\bikk\b|\baok\b|\bbkk\b|barmer|techniker\s*kranken|\bdak\b|knappschaft|minijob|wasser|abwasser|\bstrom\b|\bab\.?\s*strom|abschlag|energie|\bgas\b|leasing|\brate\s*\d|miete\b|pacht|versicherung|rundfunk/i;
+const LAUFEND_RX = /\bgehalt|\blohn\b|lohnzahlung|pf(ä|ae)ndung|\buvg\d{6}|unterhaltsvorschuss|krankenkasse|krankenversicherung|\bbeitr(a|ä|ae)g|sozialversicherung|\bikk\b|\baok\b|\bbkk\b|barmer|techniker\s*kranken|\bdak\b|knappschaft|minijob|wasser|abwasser|\bstrom\b|\bab\.?\s*strom|abschlag|energie|\bgas\b|leasing|\brate\s*\d|miete\b|pacht|versicherung|rundfunk/i;
+const PFAEND_RX = /pf(ä|ae)ndung|\buvg\d{6}|unterhaltsvorschuss/i;
+const istPfaendung = b => b && b.betrag < 0 && PFAEND_RX.test(String(b.zweck || '') + ' ' + (b.gegenpartei || '') + ' ' + (b.notiz || ''));
 const RUECK_RX =/retoure|r(ü|ue|u)cklastschrift|return\s*\/\s*refund/i;
 const bZweck = b => String(b.zweck || '').replace(/^.*SVWZ\+/, '') + ' ' + (b.gegenpartei || '');
 function bankOhneRechnung() {
@@ -513,7 +515,7 @@ async function autoAbgleich() {
   }
 
   // Bank: Eingänge → Ausgangsrechnungen, Abgänge → Eingangsrechnungen
-  const bankOpen = S.bank.filter(b => !b.art && IDX.bArt.get(b.id) !== 'rueck').map(b => ({ b, rest: restP(b.id, bStatus(b).rest) })).filter(x => x.rest > 0.005).sort((a, b) => a.b.datum.localeCompare(b.b.datum));
+  const bankOpen = S.bank.filter(b => !b.art && IDX.bArt.get(b.id) !== 'rueck' && !istPfaendung(b))   /* Lohnpfändung ist Lohn, nie eine Rechnung (sonst landet sie über „Landeshauptkasse“ beim Finanzamt) */.map(b => ({ b, rest: restP(b.id, bStatus(b).rest) })).filter(x => x.rest > 0.005).sort((a, b) => a.b.datum.localeCompare(b.b.datum));
   // Nur-Betrag-Treffer nur, wenn auch der Betrag bei den Bankumsätzen eindeutig ist
   const amtCount = {}; bankOpen.forEach(x => { const k = Math.sign(x.b.betrag) + ':' + x.rest.toFixed(2); amtCount[k] = (amtCount[k] || 0) + 1; });
   for (const { b, rest } of bankOpen) {
@@ -572,7 +574,7 @@ async function autoAbgleich() {
   //    (keine Summen aus Rest-Beträgen – das ergibt Zufallstreffer; Sammel-Lastschriften laufen über das Zahlungsavis)
   const tage = (r, p) => r.datum && p.datum ? daysBetween(r.datum, p.datum) : 0;
   const PAYS = [
-    ...S.bank.filter(b => !b.art).map(b => ({ p: b, kind: 'bank', base: bStatus(b).rest })),
+    ...S.bank.filter(b => !b.art && !istPfaendung(b)).map(b => ({ p: b, kind: 'bank', base: bStatus(b).rest })),
     ...S.kasse.filter(k => !/umbuchung|privat|ignor/i.test(k.kostenart || '') && !kSigBelegt.has(kSig(k))).map(k => ({ p: { ...k, zweck: k.text, gegenpartei: k.text }, kind: 'kasse', base: kStatus(k).rest }))
   ];
   const frei = x => restP(x.p.id, x.base), ganzFrei = x => Math.abs(frei(x) - Math.abs(x.p.betrag)) <= 0.005;
@@ -598,7 +600,7 @@ async function autoAbgleich() {
   }
 
   // 7) Personal ohne Rechnung: Krankenkassen, Sozialversicherung, Lohnsteuer, Löhne werden einfach abgebucht/überwiesen → Kosten ohne Beleg (Personalkosten)
-  const HR_RX = /\bikk\b|\baok\b|\bbkk\b|barmer|techniker\s*kranken|\bdak\b|\bkkh\b|\bhkk\b|knappschaft|minijob|kranken\s*kasse|krankenkasse|krankenversicherung|sozialversicherung|svlfg|beitragsnachweis|sv[-\s]?beitr|lohnsteuer|lohn\s*\/|gehalt|lohnzahlung|\blohn\b/i;
+  const HR_RX = /\bikk\b|\baok\b|\bbkk\b|barmer|techniker\s*kranken|\bdak\b|\bkkh\b|\bhkk\b|knappschaft|minijob|kranken\s*kasse|krankenkasse|krankenversicherung|sozialversicherung|svlfg|beitragsnachweis|sv[-\s]?beitr|lohnsteuer|lohn\s*\/|gehalt|lohnzahlung|\blohn\b|pf(ä|ae)ndung|\buvg\d{6}|unterhaltsvorschuss/i;   /* Lohnpfändung (z. B. Landesamt für Finanzen, Kassenzeichen UVG…) = Teil des Lohns */
   const hrJobs = S.bank.filter(b => b.betrag < 0 && !b.art && !b.kostenart && !(IDX.zByB.get(b.id) || []).length && !(extraP.get(b.id) > 0.005) && HR_RX.test((b.gegenpartei || '') + ' ' + (b.zweck || '')));
   for (let i = 0; i < hrJobs.length; i += 10) await Promise.all(hrJobs.slice(i, i + 10).map(b => DB.update('bank', b.id, { kostenart: 'Personalkosten' })));
   /* Kostenart auch bei Buchungen ohne Rechnung sichtbar machen: AAG-Erstattung der Krankenkasse → Personalkosten, Bankgebühr → sonstige Kosten */

@@ -3,7 +3,7 @@
    Jede Zelle ist direkt änderbar, PDF per Klick ansehen, Stichproben abhaken und freigeben – oder alles auf einmal.
    Auf Wunsch als echte Excel-Datei (.xlsx) herunterladen. Freigegeben = „geprüft“. */
 
-const pruefOffen = () => S.rechnungen.filter(r => r.richtung === 'eingang' && !r.geprueft && !DOK_ARTEN.includes(r.art))
+const pruefOffen = () => alleRechnungen().filter(r => r.richtung === 'eingang' && !r.geprueft && !DOK_ARTEN.includes(r.art))
   .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '') || (b.datum || '').localeCompare(a.datum || ''));
 
 const PR_SPALTEN = [
@@ -33,15 +33,16 @@ function prWerte(tr) {
 }
 
 function pruefAnsicht(ids, vorspann = '') {
-  const list = (ids ? ids.map(id => S.rechnungen.find(r => r.id === id)).filter(Boolean) : pruefOffen());
+  const list = (ids ? ids.map(id => alleRechnungen().find(r => r.id === id)).filter(Boolean) : pruefOffen());
   const d = openSheet({
     title: `Eingangsrechnungen prüfen & freigeben (${list.length})`, wide: true, noOk: true, html: `
     ${vorspann}
     <p class="small muted">So wie in eurer Excel „Ein- und Ausgaben“. Jede Zelle lässt sich direkt ändern. Stichproben ansehen (📄), abhaken und freigeben – oder „Alle freigeben“. Freigegebene verschwinden aus dieser Liste.</p>
+    <p class="small"><b>Erst „Freigeben“ übernimmt eine Rechnung.</b> Bis dahin zählt sie nirgends mit: nicht in den Listen, nicht im Bankabgleich, nicht in GuV/BWA. Fenster schließen = sie bleibt hier zur Prüfung (Knopf „✓ Prüfen & freigeben“ im Rechnungseingang). „✕ Verwerfen“ löscht sie samt PDF.</p>
     ${list.length ? `<div class="pr-bar"><label class="chk inline"><input type="checkbox" id="prAlle"> alle markieren</label><span class="sp"></span>
-      <button class="btn" data-pr="xlsx">⬇ Als Excel</button><button class="btn" data-pr="markiert">✓ Markierte freigeben</button><button class="btn primary" data-pr="alle">✓ Alle ${list.length} freigeben</button></div>
-    <div class="tw pr-tw"><table class="tb pr-tab"><thead><tr><th>✓</th><th>PDF</th>${PR_SPALTEN.map(s => `<th>${esc(s[1])}</th>`).join('')}</tr></thead><tbody>
-      ${list.map(r => `<tr data-id="${r.id}" class="${r.quelle === 'ki' ? 'pr-ki' : ''}"><td><input type="checkbox" class="pr-ok"></td><td>${r.datei ? `<button class="icon-btn" data-pdf="${r.id}" title="PDF ansehen">📄</button>` : ''}</td>${PR_SPALTEN.map(s => `<td class="c-${s[0]}">${prZelle(r, s)}</td>`).join('')}</tr>`).join('')}
+      <button class="btn" data-pr="xlsx">⬇ Als Excel</button><button class="btn" data-pr="weg">✕ Markierte verwerfen</button><button class="btn" data-pr="markiert">✓ Markierte freigeben</button><button class="btn primary" data-pr="alle">✓ Alle ${list.length} freigeben</button></div>
+    <div class="tw pr-tw"><table class="tb pr-tab"><thead><tr><th>✓</th><th>PDF</th>${PR_SPALTEN.map(s => `<th>${esc(s[1])}</th>`).join('')}<th></th></tr></thead><tbody>
+      ${list.map(r => `<tr data-id="${r.id}" class="${/ki$/.test(r.quelle || '') ? 'pr-ki' : ''}"><td><input type="checkbox" class="pr-ok"></td><td>${r.datei ? `<button class="icon-btn" data-pdf="${r.id}" title="PDF ansehen">📄</button>` : ''}</td>${PR_SPALTEN.map(s => `<td class="c-${s[0]}">${prZelle(r, s)}</td>`).join('')}<td><button class="icon-btn" data-weg="${r.id}" title="Verwerfen – wird nicht übernommen, PDF wird gelöscht">✕</button></td></tr>`).join('')}
     </tbody></table></div>` : '<div class="empty">Alles geprüft – nichts offen. ✓</div>'}` });
   const geaendert = new Set();
   d.addEventListener('input', e => { const tr = e.target.closest('tr[data-id]'); if (tr && e.target.classList.contains('pr-i')) { geaendert.add(tr.dataset.id); tr.classList.add('pr-dirty'); } });
@@ -53,27 +54,52 @@ function pruefAnsicht(ids, vorspann = '') {
     if (!trs.length) return toast('Bitte erst Zeilen abhaken.');
     busy(true, 'Freigeben …');
     try {
-      for (const tr of trs) { const id = tr.dataset.id, p = { geprueft: true }; if (geaendert.has(id)) Object.assign(p, prWerte(tr)); await DB.update('rechnungen', id, p); tr.remove(); }
+      for (const tr of trs) {
+        const id = tr.dataset.id, r = alleRechnungen().find(x => x.id === id), p = { geprueft: true };
+        if (r && istEntwurf(r)) p.quelle = String(r.quelle).split(':')[1] || 'ki';   /* Entwurf → echte Rechnung */
+        if (geaendert.has(id)) Object.assign(p, prWerte(tr)); await DB.update('rechnungen', id, p); tr.remove();
+      }
       await autoAbgleich().catch(() => { });
     } finally { busy(false); }
-    toast(`${trs.length} Rechnung${trs.length === 1 ? '' : 'en'} freigegeben.`); render();
+    toast(`${trs.length} Rechnung${trs.length === 1 ? '' : 'en'} freigegeben.`); nachher();
+  };
+  const nachher = () => {
+    render();
     const rest = $$('tr[data-id]', d).length; $('h2', d).textContent = `Eingangsrechnungen prüfen & freigeben (${rest})`;
     if (!rest) closeSheet();
+  };
+  /* Verwerfen: Eintrag und PDF löschen (Cloud + Ablage-Ordner) – wird nicht übernommen */
+  const verwerfen = async trs => {
+    if (!trs.length) return toast('Bitte erst Zeilen abhaken.');
+    const rs = trs.map(tr => alleRechnungen().find(x => x.id === tr.dataset.id)).filter(Boolean);
+    if (!confirm(`${rs.length} Beleg${rs.length === 1 ? '' : 'e'} verwerfen?\n\n${rs.slice(0, 8).map(r => '• ' + (r.partner || '') + ' ' + (r.nummer || '') + ' ' + fmtE(r.brutto)).join('\n')}${rs.length > 8 ? '\n…' : ''}\n\nEintrag und PDF werden gelöscht und nicht übernommen.`)) return;
+    busy(true, 'Verwerfe …');
+    try {
+      const ord = await ablageOrdner(false, 'eingang').catch(() => null);
+      for (const r of rs) {
+        if (r.datei) await DB.removeFile(r.datei).catch(er => console.warn(er));
+        if (ord && r.dateiname && await ablageHat(ord, r.dateiname)) await ord.removeEntry(r.dateiname).catch(er => console.warn(er));
+      }
+      await DB.remove('rechnungen', rs.map(r => r.id)); trs.forEach(tr => tr.remove());
+    } finally { busy(false); }
+    toast(`${rs.length} Beleg${rs.length === 1 ? '' : 'e'} verworfen.`); nachher();
   };
   d.addEventListener('click', async e => {
     const b = e.target.closest('[data-pr]')?.dataset.pr;
     if (b === 'alle') return freigeben($$('tr[data-id]', d));
     if (b === 'markiert') return freigeben($$('tr[data-id]', d).filter(tr => $('.pr-ok', tr).checked));
+    if (b === 'weg') return verwerfen($$('tr[data-id]', d).filter(tr => $('.pr-ok', tr).checked));
     if (b === 'xlsx') return pruefExcel($$('tr[data-id]', d));
+    const w = e.target.closest('[data-weg]'); if (w) return verwerfen([w.closest('tr[data-id]')]);
     const p = e.target.closest('[data-pdf]');
-    if (p) { const r = S.rechnungen.find(x => x.id === p.dataset.pdf), w = window.open('', '_blank'); try { const u = await DB.fileUrl(r.datei); if (w) w.location = u; } catch (er) { if (w) w.close(); toast('PDF nicht gefunden.'); } }
+    if (p) { const r = alleRechnungen().find(x => x.id === p.dataset.pdf), w = window.open('', '_blank'); try { const u = await DB.fileUrl(r.datei); if (w) w.location = u; } catch (er) { if (w) w.close(); toast('PDF nicht gefunden.'); } }
   });
   return d;
 }
 
 // Prüfliste als echte Excel-Datei (gleiche Spalten wie in der Mappe)
 function pruefExcel(trs) {
-  const rows = trs.map(tr => { const w = prWerte(tr), r = S.rechnungen.find(x => x.id === tr.dataset.id) || {}; const o = {};
+  const rows = trs.map(tr => { const w = prWerte(tr), r = alleRechnungen().find(x => x.id === tr.dataset.id) || {}; const o = {};
     PR_SPALTEN.forEach(([k, t, typ]) => { let v = w[k]; if (typ === 'fix') v = v ? 'Fix' : 'Variabel'; else if (typ === 'za') v = ZA[v] || ''; else if (typ === 'date') v = v ? fmtD(v) : ''; o[t] = v ?? ''; });
     o['Einnahme/ Ausgabe'] = (w.brutto || 0) < 0 ? 'Einnahme' : 'Ausgabe'; o['Datei'] = r.dateiname || ''; return o; });
   const ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new();
