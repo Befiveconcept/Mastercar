@@ -356,7 +356,8 @@ async function eingangDrop(fileList) {
       // gleiche Nummer – auch anders geschrieben („RE-0390016“ = „390016“): nur die Ziffern ohne führende Nullen vergleichen
       const kern = n => String(n || '').replace(/\D/g, '').replace(/^0+/, ''), nk = kern(nummer);
       const gleicheNr = r => normNr(r.nummer) === normNr(nummer) || (nk.length >= 4 && kern(r.nummer) === nk);
-      const da = nummer && S.rechnungen.find(r => r.richtung === 'eingang' && r.nummer && gleicheNr(r) && !(brutto && (+r.brutto || 0) * brutto < 0) &&   // Gutschrift ≠ Rechnung
+      /* Mahnschreiben/Avis mit derselben Nummer sind nicht die Rechnung – sonst wird die echte Rechnung als „schon vorhanden“ verworfen */
+      const da = nummer && S.rechnungen.find(r => r.richtung === 'eingang' && r.nummer && !DOK_ARTEN.includes(r.art) && gleicheNr(r) && !(brutto && (+r.brutto || 0) * brutto < 0) &&   // Gutschrift ≠ Rechnung
         (r.schluessel === schluessel || (tok && (nameTokens(r.partner || '')[0] || '') === tok) || (brutto != null && eq(Math.abs(r.brutto || 0), Math.abs(brutto)))));
       if (da) return anhaengen(da, b, { datum: parseDate(x.datum), faellig: parseDate(x.faellig), brutto, netto, mwst });
       const datum = parseDate(x.datum) || todayISO();
@@ -382,8 +383,12 @@ async function eingangDrop(fileList) {
       const orig = (['Gutschrift', 'Korrektur', 'Storno'].includes(row.art) || row.brutto < 0) ? bezugFinden(x.bezug_rechnung, partner, row) : null;
       if (orig) { row.bezug_id = orig.id; row.notiz = [row.notiz, `Gehört zu Rechnung ${orig.nummer || ''}`].filter(Boolean).join(' · '); }
       if (!vorjahrOk(row, b)) return;   /* Rechnung aus 2025: nur wenn noch offen, dann ohne GuV */
+      /* Mahnungen kamen vor der Rechnung (als Dokument ohne Rechnung abgelegt) → Mahnstatus übernehmen und gleich verknüpfen */
+      const mahnVorher = nummer ? S.rechnungen.filter(r => r.art === 'Mahnung' && !r.bezug_id && r.nummer && gleicheNr(r) && (!tok || (nameTokens(r.partner || '')[0] || '') === tok)) : [];
+      if (mahnVorher.length && !istBezahltLaut(row.status_excel)) { const st = Math.min(3, Math.max(...mahnVorher.map(m => MSTUFE[m.status_excel] || 1))); row.status_excel = MLABEL[st - 1]; }
       Object.assign(row, await belegSpeichern(row, b.file));
       const added = await DB.insert('rechnungen', [row]);
+      if (added.length) for (const m of mahnVorher) await DB.update('rechnungen', m.id, { bezug_id: added[0].id });
       if (orig && added.length) verknuepft.push({ g: added[0], r: orig });
       if (added.length) neu.push(added[0]); else doppelt.push(b.name);
     } catch (e) { console.error(e); const netz = /fetch|network|timeout|load failed/i.test(String(e.message || e)); if (netz) zurueck.add(b.quelle || b.file);
