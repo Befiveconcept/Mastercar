@@ -1,5 +1,5 @@
 /* Mastercar Finanzen · Ansichten */
-const UI = { view: 'start', period: 'jahr', filt: { ausgang: 'alle', eingang: 'alle', bank: 'offen', sumup: 'alle', kasse: 'alle', todos: 'offen' }, q: {}, more: {} };
+const UI = { view: 'start', period: 'jahr', filt: { ausgang: 'alle', eingang: 'alle', bank: 'alle', sumup: 'alle', kasse: 'alle', todos: 'offen' }, q: {}, more: {} };
 const NAV = [
   ['start', 'Übersicht', '◧'], ['todos', 'To-Dos', '☑'], ['ausgang', 'Rechnungsausgang', '↗'], ['eingang', 'Rechnungseingang', '↘'],
   ['bank', 'Bank', '⇄'], ['sumup', 'SumUp / EC', '▭'], ['kasse', 'Kassenbuch', '€'], ['hebe', 'Hebebühne', '⇡'],

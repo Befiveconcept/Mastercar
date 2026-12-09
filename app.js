@@ -220,7 +220,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && TW.max && 
 /* ---------- Aktionen (data-act) ---------- */
 Object.assign(A, {
   menu: () => { const on = document.body.classList.toggle('menu-on'); $('.menu-btn')?.setAttribute('aria-expanded', on); },
-  go: d => { document.body.classList.remove('menu-on'); $('.menu-btn')?.setAttribute('aria-expanded', 'false'); UI.view = d.v; if (d.f) UI.filt[d.v] = d.f;
+  go: d => { document.body.classList.remove('menu-on'); $('.menu-btn')?.setAttribute('aria-expanded', 'false'); UI.view = d.v; if (d.f) UI.filt[d.v] = d.f; else if (d.v === 'bank') { UI.filt.bank = 'alle'; UI.more.bank = 0; }   /* Bank über das Menü: immer erst „Alle“ */
     if (d.v === 'ausgang' && UI.cs.ausgang) { UI.cs.ausgang.k = null; UI.cs.ausgang.d = null; } /* beim Öffnen immer neueste Rechnung oben */ if (d.t) UI.auswTab = d.t; render(); window.scrollTo(0, 0); $('#main').focus({ preventScroll: true }); },
   filt: d => { UI.filt[d.v] = d.f; UI.more[d.v] = 0; render(); },
   kontoSetzen: () => kontoSetzen(),
