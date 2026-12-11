@@ -67,7 +67,7 @@ function bezahlenAnsicht() {
       ${ms ? `<div style="background:${MAHN_ROT};color:#fff;font-weight:700;padding:6px 12px;margin:-1px -1px 8px;border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0">⚠ ${ms === 1 ? 'Mahnung' : ms + '. Mahnung'} – bitte zuerst bezahlen${rs.length > 1 ? ' (' + rs.filter(mahnStufe).map(y => y.nummer).join(', ') + ')' : ''}</div>` : ''}
       <header><div><span class="muted" aria-hidden="true">⠿</span> <b>${esc(r.partner || '–')}</b> <span class="muted small">· ${sammel ? `<b>Sammelüberweisung</b> · ${rs.length} Rechnungen` : `${esc(r.art || 'Rechnung')} ${esc(r.nummer || '')} vom ${fmtD(r.datum)}`}</span></div>
         <span class="sp"></span>${badge({ cls: spaet ? 'st-late' : 'st-open', label: faellig ? (spaet ? 'fällig seit ' : 'fällig ') + fmtD(faellig) : 'ohne Fälligkeit' })} ${mahnBadge(ms, true)}</header>
-      ${sammel ? `<ul class="pays small">${xs.map(x => `<li><span>${esc(x.r.nummer || '–')} vom ${fmtD(x.r.datum)}${x.r.skonto ? ` <span class="muted">(Skonto ${fmtE(x.r.skonto)})</span>` : ''}</span><b>${fmtE(x.st.offen)}</b><button class="icon-btn" data-loes="${x.r.id}" title="Aus der Sammelüberweisung lösen">✕</button></li>`).join('')}</ul>` : ''}
+      ${sammel ? `<ul class="pays small">${xs.map(x => `<li><span>${esc(x.r.nummer || '–')} vom ${fmtD(x.r.datum)}${x.r.skonto ? ` <span class="muted">(Skonto ${fmtE(x.r.skonto)})</span>` : ''}</span><b>${fmtE(x.st.offen)}</b>${x.r.datei ? `<button class="icon-btn" data-pdf-rechts="${esc(x.r.datei)}" data-titel="${esc((x.r.partner || '') + ' · ' + (x.r.nummer || ''))}" title="PDF ansehen">📄</button>` : ''}<button class="icon-btn" data-loes="${x.r.id}" title="Aus der Sammelüberweisung lösen">✕</button></li>`).join('')}</ul>` : ''}
       ${ibanAnders ? '<p class="warn small">Achtung: die Rechnungen haben unterschiedliche IBANs – bitte prüfen.</p>' : ''}
       <div class="pz-g">
         ${feld('Empfänger', r.partner || '', 'Empfänger')}
@@ -76,7 +76,7 @@ function bezahlenAnsicht() {
         ${feld('Verwendungszweck', zweck, 'Verwendungszweck')}
       </div>
       <div class="btnrow">
-        ${!sammel ? (r.datei ? `<button class="btn sm" data-pdf="${r.id}">📄 PDF ansehen</button>` : '<span class="small muted">keine PDF</span>') : ''}
+        ${!sammel ? (r.datei ? `<button class="btn sm" data-pdf-rechts="${esc(r.datei)}" data-titel="${esc((r.partner || '') + ' · ' + (r.nummer || ''))}">📄 PDF ansehen</button>` : '<span class="small muted">keine PDF</span>') : ''}
         ${ib ? `<button class="btn sm" data-qr="${gi}">▦ GiroCode</button>` : r.datei && DB.aiOn ? `<button class="btn sm" data-ibanki="${r.id}">🔎 IBAN aus PDF lesen</button>` : ''}
         ${!ib ? `<button class="btn sm" data-ibanhand="${r.id}">IBAN eintragen</button>` : ''}
         <button class="btn sm" data-copy="${esc(`Empfänger: ${r.partner || ''}\nIBAN: ${ib ? ibanSchoen(ib.iban) : ''}\nBetrag: ${fmtE(betrag)}\nVerwendungszweck: ${zweck}`)}" data-was="Überweisungsdaten">⧉ Alles kopieren</button>
@@ -109,7 +109,7 @@ function bezahlenAnsicht() {
         <td class="${spaet ? 'neg' : ''}">${faellig ? fmtD(faellig) : ''}</td>
         <td class="${ST_CLS(st.label)}">${esc(st.label)}</td>
         <td>${ib ? '✓' : '<span class="muted">fehlt</span>'}</td>
-        <td>${r.datei ? `<button class="btn xs" data-pdf="${r.id}" title="PDF ansehen">📄</button>` : ''}</td></tr>`;
+        <td>${r.datei ? `<button class="btn xs" data-pdf-rechts="${esc(r.datei)}" data-titel="${esc((r.partner || '') + ' · ' + (r.nummer || ''))}" title="PDF rechts anzeigen">📄</button>` : ''}</td></tr>`;
     };
     return `
     <div class="pz-step"><b>Schritt 1 von 2</b> · Offene Rechnungen auswählen <span class="muted small">(ohne „Abbuchung offen“ / SEPA – die werden abgebucht)</span></div>
