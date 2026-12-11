@@ -94,6 +94,12 @@ function parseAusgang(rows) {
 function parseKasse(rows) {
   const hi = findKopf(rows, ['einnahmen', 'ausgaben', 'datum']); if (hi < 0) return null;
   const h = rows[hi], c = { ein: colIdx(h, 'Einnahmen'), aus: colIdx(h, 'Ausgaben'), gk: colIdx(h, 'Nr.'), beleg: colIdx(h, 'Nr.2', 'Beleg-Nr.'), datum: colIdx(h, 'Datum'), kto: colIdx(h, 'Kto.'), text: colIdx(h, 'Spalte3', 'Text'), best: colIdx(h, 'Bestand') };
+  /* Vorlage „Kassenbuch“ (ein Blatt je Monat): Überschriften über zwei Zeilen – „Gegen-Kto. / Nr.“, „Beleg- / Nr.“, „Beleg- / Datum“, „Text“ eine Zeile höher */
+  if (hi > 0) {
+    const H2 = h.map((v, i) => hNorm((rows[hi - 1][i] ?? '') + ' ' + (v ?? ''))), f = re => H2.findIndex(x => re.test(x));
+    const gk = f(/gegen/), bel = f(/beleg-? ?nr/), dat = f(/datum/), tx = f(/\btext\b/);
+    if (gk >= 0) c.gk = gk; if (bel >= 0) c.beleg = bel; if (dat >= 0) c.datum = dat; if (c.text < 0 && tx >= 0) c.text = tx;
+  }
   const out = [], seen = {}; let anfang = null, jahr = null;
   rows.slice(hi + 1).forEach(r => {
     const t = txt(r, c.text);
@@ -107,6 +113,34 @@ function parseKasse(rows) {
       kostenart: betrag < 0 ? kostenartVorschlag(t, t) : null, schluessel: seen[k0] > 1 ? k0 + '#' + seen[k0] : k0 });
   });
   return { rows: out, anfang };
+}
+/* Alle Kassenbuch-Blätter der Datei (z. B. Januar … Dezember) zusammen lesen; Anfangsbestand = der des frühesten Monats */
+function parseKasseAlle(t) {
+  const bl = t.sheets.filter(s => !/archiv/i.test(s.name) && (/^kassenbuch/i.test(s.name) || findKopf(s.rows, MAPPE_KOPF.kasse) >= 0));
+  const teile = bl.map(s => parseKasse(s.rows)).filter(p => p && p.rows.length);
+  if (!teile.length) return bl.length ? parseKasse(bl[0].rows) : null;
+  teile.sort((a, b) => a.rows[0].datum.localeCompare(b.rows[0].datum));
+  const rows = [], seen = {};
+  teile.forEach(p => p.rows.forEach(r => { const k0 = r.schluessel.replace(/#\d+$/, ''); seen[k0] = (seen[k0] || 0) + 1; rows.push({ ...r, schluessel: seen[k0] > 1 ? k0 + '#' + seen[k0] : k0 }); }));
+  return { rows, anfang: teile[0].anfang, blaetter: teile.length };
+}
+/* Kassenbuch abgleichen: gleicher Schlüssel = schon da. Sonst gilt eine App-Buchung mit gleichem Datum und gleichem Betrag
+   (oder gleichem Datum + Text, Betrag in der Liste korrigiert) als dieselbe – sie bekommt Text, Beleg-Nr., Betrag aus der Liste statt doppelt angelegt zu werden. */
+const KASSE_FELDER = ['betrag', 'belegnr', 'text', 'konto', 'gegenkonto', 'schluessel'];
+function kasseAenderungen(rows) {
+  buildIdx();
+  const fk = new Set(rows.map(r => r.schluessel)), frei = S.kasse.filter(k => !fk.has(k.schluessel)), lk = new Set(S.kasse.map(k => k.schluessel));
+  const neu = [], upd = [], used = new Set();
+  const nimm = (r, test) => { const k = frei.find(k => !used.has(k.id) && k.datum === r.datum && test(k)); if (k) used.add(k.id); return k; };
+  rows.forEach(r => {
+    if (lk.has(r.schluessel)) return;
+    const k = nimm(r, k => eq(+k.betrag, r.betrag)) || (r.text ? nimm(r, k => norm(k.text) === norm(r.text) && Math.sign(k.betrag) === Math.sign(r.betrag)) : null);
+    if (!k) return neu.push(r);
+    const p = {}; KASSE_FELDER.forEach(f => { if (!leer(r[f]) && !gleich(r[f], k[f])) p[f] = r[f]; });
+    if ((IDX.zByK.get(k.id) || []).length) { delete p.betrag; if (k.text) delete p.text; }   /* schon zugeordnet: Betrag und Text (z. B. Rechnungsnr.) nicht still ändern */
+    if (Object.keys(p).length) upd.push({ r: k, p });
+  });
+  return { neu, upd, nurApp: frei.filter(k => !used.has(k.id)).length };
 }
 function parseTodos(rows) {
   const hi = findKopf(rows, ['thema']); if (hi < 0) return null;
@@ -198,7 +232,7 @@ async function importMappe(file, tbl) {
   try {
     if (get('eingang')) P.eingang = parseEingang(get('eingang'));
     if (get('ausgang')) P.ausgang = parseAusgang(get('ausgang'));
-    if (get('kasse')) P.kasse = parseKasse(get('kasse'));
+    if (get('kasse')) P.kasse = parseKasseAlle(t);
     if (get('todos')) P.todos = parseTodos(get('todos'));
     if (get('hebe')) P.hebe = parseHebe(get('hebe'));
   } catch (e) { busy(false); console.error(e); return toast('Fehler beim Lesen: ' + e.message); }
@@ -221,12 +255,14 @@ async function importMappe(file, tbl) {
   busy(false);
   const n = { eingang: P.eingang?.length, ausgang: P.ausgang?.length, kasse: P.kasse?.rows.length, todos: P.todos?.length, hebe: P.hebe?.rows.length };
   const exist = { kasse: new Set(S.kasse.map(r => r.schluessel)), todos: new Set(S.todos.map(r => r.schluessel)), hebe: new Set(S.hebebuehne.map(r => r.schluessel)) };
-  const AE = { eingang: aenderungen(P.eingang, 'eingang'), ausgang: aenderungen(P.ausgang, 'ausgang') };
+  const AE = { eingang: aenderungen(P.eingang, 'eingang'), ausgang: aenderungen(P.ausgang, 'ausgang'), kasse: P.kasse ? kasseAenderungen(P.kasse.rows) : { neu: [], upd: [], nurApp: 0 } };
   AE.ausgang.upd.push(...betragUpd);
   const dlpNeu = betragUpd.filter(u => u.p.durchlaufend != null).length;
-  const neu = { eingang: AE.eingang.neu.length, ausgang: AE.ausgang.neu.length, kasse: P.kasse?.rows.filter(r => !exist.kasse.has(r.schluessel)).length, todos: P.todos?.filter(r => !exist.todos.has(r.schluessel)).length, hebe: P.hebe?.rows.filter(r => !exist.hebe.has(r.schluessel)).length };
-  const geaendert = { eingang: AE.eingang.upd.length, ausgang: AE.ausgang.upd.length };
+  const neu = { eingang: AE.eingang.neu.length, ausgang: AE.ausgang.neu.length, kasse: P.kasse ? AE.kasse.neu.length : undefined, todos: P.todos?.filter(r => !exist.todos.has(r.schluessel)).length, hebe: P.hebe?.rows.filter(r => !exist.hebe.has(r.schluessel)).length };
+  const geaendert = { eingang: AE.eingang.upd.length, ausgang: AE.ausgang.upd.length, kasse: AE.kasse.upd.length };
   const stWechsel = k => AE[k].upd.filter(u => u.p.status_excel).length;
+  const kasseHinweis = (P.kasse && P.kasse.blaetter > 1 ? ` · ${P.kasse.blaetter} Monatsblätter` : '') + (P.kasse && P.kasse.anfang != null ? ' · Anfangsbestand ' + fmtE(P.kasse.anfang) : '')
+    + (AE.kasse.nurApp ? ` · <span class="warn-t">${fmtN(AE.kasse.nurApp)} Buchungen gibt es nur in der App, nicht in der Datei</span>` : '');
   const line = (key, label, extra = '') => n[key] != null ? `<label class="chk"><input type="checkbox" data-k="${key}" ${neu[key] || geaendert[key] ? 'checked' : ''}> <span><b>${label}</b> · ${fmtN(n[key])} Einträge: <b>${fmtN(neu[key])} neu</b>${geaendert[key] ? ` · <b>${fmtN(geaendert[key])} geändert</b>${stWechsel(key) ? ` (davon ${fmtN(stWechsel(key))} mit neuem Status)` : ''}` : ''}${extra}</span></label>` : '';
   const anz = Object.values(n).filter(v => v != null).length;
   if (!anz) return toast('In der Datei wurde nichts Bekanntes gefunden (Werkstatt Journal, Kassenbuch, Ein- und Ausgaben …).');
@@ -237,7 +273,7 @@ async function importMappe(file, tbl) {
     <div class="chklist">
       ${line('eingang', 'Ein- und Ausgaben → Rechnungseingang', ' (inkl. Gutschriften, Verträge, Stornos)')}
       ${line('ausgang', 'Werkstatt Journal → Rechnungsausgang', letzteR ? ` <span class="muted">(neu angelegt wird nur nach ${esc(letzteR.nummer)}; bei ${fmtN(ausgangAlt)} älteren Zeilen werden nur die Beträge abgeglichen${betragUpd.length ? ` – <b>${fmtN(betragUpd.length)} ${betragUpd.length === 1 ? 'Rechnung bekommt' : 'Rechnungen bekommen'} Beträge aus dem Journal${dlpNeu ? `, davon ${fmtN(dlpNeu)} mit durchlaufendem Posten` : ''}</b>` : ''})</span>` : '')}
-      ${line('kasse', 'Kassenbuch', P.kasse && P.kasse.anfang != null ? ' · Anfangsbestand ' + fmtE(P.kasse.anfang) : '')}
+      ${line('kasse', 'Kassenbuch', kasseHinweis)}
       ${line('todos', 'Actions → To-Dos')}
       ${line('hebe', 'Hebebühne', P.hebe && P.hebe.fixed ? ` · <span class="warn-t">${P.hebe.fixed} Datum(e) mit falschem Jahr über die Kalenderwoche korrigiert</span>` : '')}
     </div>
@@ -261,7 +297,7 @@ async function importMappe(file, tbl) {
       try {
         await run('eingang', 'eingang', 'rechnungen', AE.eingang.neu, AE.eingang.upd);
         await run('ausgang', 'ausgang', 'rechnungen', AE.ausgang.neu, AE.ausgang.upd);
-        if (on('kasse') && P.kasse) { await run('kasse', 'kasse', 'kasse', P.kasse.rows); if (P.kasse.anfang != null && S.einstellungen.kasse_anfang == null) await DB.setSetting('kasse_anfang', P.kasse.anfang); }
+        if (on('kasse') && P.kasse) { await run('kasse', 'kasse', 'kasse', AE.kasse.neu, AE.kasse.upd); if (P.kasse.anfang != null && S.einstellungen.kasse_anfang == null) await DB.setSetting('kasse_anfang', P.kasse.anfang); }
         await run('todos', 'todos', 'todos', P.todos);
         await run('hebe', 'hebebuehne', 'hebebuehne', P.hebe?.rows);
         busy(true, 'Gleiche Zahlungen ab …');

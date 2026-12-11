@@ -23,7 +23,7 @@ zahlweg: wie laut Rechnung bezahlt wird – "lastschrift" (SEPA-Lastschrift, „
 kontoauszug=true (und sonst nichts ausfüllen), wenn es ein Kontoauszug / eine Umsatzliste einer Bank ist.
 Zahlungsavis (Zahlungsankündigung, Lastschrift-Vorabinformation, Zahlungsbestätigung/Überweisungsavis eines Kunden oder Lieferanten): ist_rechnung=true, art="Zahlungsavis", lieferant = wer das Avis geschickt hat, nummer = die Nummer des Avis (steht als Avis-Nr., Zahlungsavis-Nr., Zahlungsnummer, Belegnummer, Referenz oder Dokumentnummer – unbedingt angeben, nie leer lassen, wenn irgendeine solche Nummer vorkommt), datum = Datum des Avis, brutto=0, netto=0, mwst=0, avis_betrag = genannte Zahlungssumme, avis_rechnungen = alle genannten Rechnungsnummern (z. B. ["R26-0491","4711"]; gibt es die Spalten „Beleg“ und „Ihr Beleg“ wie bei PV Automotive, nimm die Nummer aus „Ihr Beleg“ – das ist die Nummer auf der Rechnung bzw. Gutschrift; Zeilen ohne eigene Rechnungsnummer wie Bankspesen, Bearbeitungsgebühren oder Rückbelastung weglassen), avis_daten = das Rechnungs-/Belegdatum jeder genannten Rechnung in derselben Reihenfolge (z. B. ["22.12.2025","05.01.2026"]).
 bezug_rechnung: bei Gutschrift, Korrektur oder Storno die Nummer der ursprünglichen Rechnung, auf die sie sich bezieht (steht meist als „zu Rechnung …“, „Bezug“, „Originalrechnung“), sonst "". Gutschriften und Korrekturen, die den Betrag mindern (Rückgabe, Kundenrückgabe, Gutschriftsbetrag, negative Summen), mit gutschrift=true und netto/mwst/brutto NEGATIV, so wie auf dem Beleg (z. B. -162.65). art="Korrektur" bei „Korrekturrechnung“. Nur wenn eine Korrektur den Betrag ERHÖHT (Nachberechnung, wir müssen mehr zahlen): "nachberechnung":true und Beträge positiv.
-mahnung: 0 = keine Mahnung. 1 = Zahlungserinnerung, 1. Mahnung oder Mail/Schreiben, dass eine Rechnung „noch offen“ ist. 2 = 2. Mahnung. 3 = 3./letzte Mahnung, Inkasso-Androhung. Gilt auch, wenn die Rechnung selbst nur angehängt ist und Mail oder Schreiben auf die offene Zahlung hinweist; dann die Felder der angehängten Rechnung trotzdem ausfüllen. mahnung_rechnungen = alle angemahnten Rechnungsnummern. mahnung_posten = jede angemahnte Rechnung bzw. Lieferung einzeln: [{"nummer":"Rechnungs- oder Lieferscheinnummer, sonst leer","datum":"JJJJ-MM-TT Rechnungs- bzw. Lieferdatum","betrag": ursprünglicher Rechnungsbetrag}]. Mahngebühren, Verzugszinsen, pauschalierter Schadensersatz u. ä. als Summe in mahngebuehr, NICHT in den Posten. Bei einer Mahnung ist brutto der ursprüngliche Rechnungsbetrag OHNE diese Gebühren. Bestell-, Kunden-, Vertrags- oder Zahlungsreferenzen (z. B. „KD5534365L2“ als Verwendungszweck) sind KEINE Rechnungsnummern. lieferant = der eigentliche Verkäufer (z. B. FLYERALARM), nicht der Zahlungsdienst/Inkasso (Ratepay, Klarna, Billie …).
+mahnung: 0 = keine Mahnung. 1 = Zahlungserinnerung, 1. Mahnung oder Mail/Schreiben, dass eine Rechnung „noch offen“ ist. 2 = 2. Mahnung. 3 = 3./letzte Mahnung, Inkasso-Androhung. Gilt auch, wenn die Rechnung selbst nur angehängt ist und Mail oder Schreiben auf die offene Zahlung hinweist; dann die Felder der angehängten Rechnung trotzdem ausfüllen. mahnung_rechnungen = alle angemahnten Rechnungsnummern. mahnung_posten = jede angemahnte Rechnung bzw. Lieferung einzeln: [{"nummer":"Rechnungs- oder Lieferscheinnummer, sonst leer","datum":"JJJJ-MM-TT Rechnungs- bzw. Lieferdatum","betrag": ursprünglicher Rechnungsbetrag}]. Mahngebühren, Verzugszinsen, pauschalierter Schadensersatz u. ä. als Summe in mahngebuehr, NICHT in den Posten. Bei einer Mahnung ist brutto der ursprüngliche Rechnungsbetrag OHNE diese Gebühren. Mahnung vom Finanzamt (Rückstände je Steuerart): jede Tabellenzeile als eigener Posten {"nummer":"","steuerart":"Lohnsteuer|Solidaritätszuschlag|Kirchensteuer|Umsatzsteuer|Säumniszuschlag|…","zeitraum":"JJJJ-MM des Steuerzeitraums (Quartal: erster Monat)","datum":"Fälligkeitstag","betrag":Betrag}, Säumniszuschläge hier ebenfalls als Posten (steuerart „Säumniszuschlag“) und zusätzlich ihre Summe in mahngebuehr; nummer = Steuernummer, brutto = Gesamtsumme. Bestell-, Kunden-, Vertrags- oder Zahlungsreferenzen (z. B. „KD5534365L2“ als Verwendungszweck) sind KEINE Rechnungsnummern. lieferant = der eigentliche Verkäufer (z. B. FLYERALARM), nicht der Zahlungsdienst/Inkasso (Ratepay, Klarna, Billie …).
 eigene_rechnung=true, wenn Mastercar Bornheim / VE Sportmanagement selbst die Rechnung AUSGESTELLT hat (Kundenrechnung der Werkstatt, Nummer wie R26-0491); dann bei "lieferant" den KUNDEN eintragen, dazu kennzeichen, kundennr, zahlart (falls angegeben: bar, ec/Karte, Überweisung), lohn = Arbeitslohn netto, teile = Ersatzteile netto.`, { files, tier: 'quick' });
 }
 
@@ -171,6 +171,39 @@ function mahnZiele(x, b, nrn, posten) {
   return mitPlatz(ziele.length ? { ziele, platz } : { ziele: [], unklar, platz: [] });
 }
 
+/* ---------- Mahnung vom Finanzamt ----------
+   Rückstände je Steuerart und Monat (LSt + Soli + KiSt = „Lohnsteuer Oktober“, „Umsatzsteuer September“, Säumniszuschläge zusammen)
+   den vorhandenen Einträgen zuordnen – so wie sie in der Excel stehen (Partner „Steuerverwaltung“). Fehlende werden als Entwurf angelegt. */
+const FA_TXT = /finanzamt|steuerverwaltung|bundeskasse|steuerkasse|finanzkasse/i;
+const STEUER_MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+function steuerGruppen(posten) {
+  const g = new Map();
+  for (const p of posten) {
+    const a = String(p.steuerart || p.nummer || ''), betrag = parseNum(p.betrag); if (!(betrag > 0)) continue;
+    const typ = /s(ä|ae)umnis/i.test(a) ? 'Säumniszuschläge' : /umsatz/i.test(a) ? 'Umsatzsteuer' : /lohn|soli|kirchen/i.test(a) ? 'Lohnsteuer' : null;
+    if (!typ) return null;   /* andere Steuerart (z. B. Gewerbesteuer) → wie eine normale Mahnung behandeln */
+    const m = String(p.zeitraum || '').match(/^(\d{4})-(\d{2})/), mon = typ === 'Säumniszuschläge' || !m ? '' : m[2];
+    if (typ !== 'Säumniszuschläge' && !mon) return null;
+    const k = typ + '|' + (m ? m[1] : '') + mon; if (!g.has(k)) g.set(k, { typ, jahr: m ? m[1] : '', mon, betrag: 0, teile: [], faellig: null });
+    const e = g.get(k); e.betrag = r2(e.betrag + betrag); e.teile.push(a + ' ' + fmtE(betrag)); if (!e.faellig) e.faellig = parseDate(p.datum);
+  }
+  return g.size ? [...g.values()] : null;
+}
+function steuerZiel(gr) {
+  const pool = (typeof alleRechnungen === 'function' ? alleRechnungen() : S.rechnungen).filter(r => r.richtung === 'eingang' && !DOK_ARTEN.includes(r.art) && FA_TXT.test(r.partner || '') && !istStornoLaut(r.status_excel));
+  const txt = r => (r.nummer || '') + ' ' + (r.beschreibung || '');
+  const typRx = gr.typ === 'Säumniszuschläge' ? /s(ä|ae)umnis/i : gr.typ === 'Umsatzsteuer' ? /umsatz|\bust\b/i : /lohn|\blst\b/i;
+  let c;
+  if (!gr.mon) c = pool.filter(r => typRx.test(txt(r)) && eq(+r.brutto, gr.betrag));
+  else {
+    const mitte = `${gr.jahr}-${gr.mon}-15`, monRx = new RegExp('\\b' + STEUER_MON[+gr.mon - 1].slice(0, 3) + '|\\b0?' + (+gr.mon) + '\\s*[./]\\s*(20)?' + gr.jahr.slice(2) + '\\b', 'i');
+    c = pool.filter(r => typRx.test(txt(r)) && monRx.test(txt(r)) && r.datum && Math.abs(daysBetween(r.datum, mitte)) <= 150);
+    if (!c.length) c = pool.filter(r => typRx.test(txt(r)) && eq(+r.brutto, gr.betrag) && r.datum && Math.abs(daysBetween(r.datum, mitte)) <= 150);
+  }
+  if (c.length > 1) { const g = c.filter(r => eq(+r.brutto, gr.betrag)); if (g.length) c = g; }
+  return c.length === 1 ? c[0] : c.length ? 'unklar' : null;
+}
+
 /* ---------- Sammelkorb: Dateien erst sammeln (mehrmals reinziehen/auswählen), dann mit einem Klick verarbeiten ---------- */
 const KORB = [];
 const kb = n => n > 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
@@ -277,6 +310,33 @@ async function eingangDrop(fileList) {
     const stufe = Math.min(3, Math.max(1, parseInt(x.mahnung) || 1));
     const posten = (Array.isArray(x.mahnung_posten) ? x.mahnung_posten : []).filter(p => p && (p.nummer || parseNum(p.betrag)));
     const nrn = [...new Set([...(Array.isArray(x.mahnung_rechnungen) ? x.mahnung_rechnungen : []), ...posten.map(p => p.nummer), x.nummer].map(n => String(n || '').trim()).filter(Boolean))];
+    /* Finanzamt: Rückstände je Steuerart/Monat zuordnen, fehlende als Entwurf (Prüfliste) anlegen – nie eine „Rechnung“ über die Gesamtsumme */
+    const gruppen = FA_TXT.test([x.lieferant, b.mail && b.mail.from, b.mail && b.mail.subject].filter(Boolean).join(' ')) ? steuerGruppen(posten) : null;
+    if (gruppen) {
+      const datum = parseDate(b.mail && b.mail.date) || parseDate(x.datum) || todayISO(), label = MLABEL[stufe - 1];
+      const da = [], angelegt = [], fragen = [];
+      for (const gr of gruppen) {
+        const z = steuerZiel(gr);
+        if (z === 'unklar') { fragen.push(`${gr.typ} ${gr.mon ? STEUER_MON[+gr.mon - 1] : ''} ${fmtE(gr.betrag)}: mehrere passende Einträge – bitte von Hand`); continue; }
+        if (z) { da.push(z); continue; }
+        const nummer = gr.typ === 'Säumniszuschläge' ? `Säumniszuschläge laut Mahnung ${fmtD(datum)}` : `${gr.typ} ${STEUER_MON[+gr.mon - 1]}`;
+        const row = { richtung: 'eingang', partner: 'Steuerverwaltung', art: 'Vertrag', nummer, datum: gr.faellig || datum, faellig: gr.faellig || datum, brutto: gr.betrag, netto: gr.betrag, mwst: 0,
+          lohn: gr.typ === 'Lohnsteuer' ? gr.betrag : null, kostenart: 'sonstige Kosten', fix: gr.typ !== 'Säumniszuschläge', zahlart: 'bank', iban: String(x.iban || '').replace(/\s/g, '').toUpperCase() || null,
+          status_excel: label, quelle: 'entwurf:ki', geprueft: false, schluessel: 'E:steuerverwaltung:' + normNr(nummer) + ':R',
+          notiz: `${gr.teile.join(' + ')} · laut ${label} ${String(x.lieferant || 'Finanzamt').trim()} vom ${fmtD(datum)} noch offen${x.nummer ? ' · StNr ' + x.nummer : ''}` };
+        const [n] = await DB.insert('rechnungen', [row]); if (n) { angelegt.push(n); neu.push(n); }
+      }
+      const merk = `am ${fmtD(datum)} erhalten`;
+      for (const r of da) {
+        if (String(r.notiz || '').includes(fmtD(datum))) continue;   /* dieselbe Mahnung schon eingetragen (auch von Hand: „… vom 26.11.2026“) */
+        const cur = MSTUFE[r.status_excel] || 0, lb = MLABEL[Math.min(3, Math.max(stufe, cur + 1)) - 1];
+        await DB.update('rechnungen', r.id, { status_excel: lb, bezahlt_extern: false, notiz: [r.notiz, `${lb} ${merk}`].filter(Boolean).join(' · ') });
+      }
+      const alle = da.concat(angelegt), finde = id => (typeof alleRechnungen === 'function' ? alleRechnungen() : S.rechnungen).find(y => y.id === id);
+      mahnungen.push({ label, partner: String(x.lieferant || 'Finanzamt').trim(), nrn: [x.nummer].filter(Boolean), ziele: alle.map(r => finde(r.id) || r), neuSteuer: angelegt.length, unklar: fragen.join(' · ') || null });
+      await mahnDok(x, b, stufe, alle, datum);
+      return true;
+    }
     const { ziele, unklar, platz } = mahnZiele(x, b, nrn, posten);
     platz.forEach(r => { if (!mahnPlatz.includes(r)) mahnPlatz.push(r); });
     if (unklar) { if (!mahnGesehen.has(b.mail || b)) mahnungen.push({ label: MLABEL[stufe - 1], partner: String(x.lieferant || '').trim() || b.name, nrn, ziele: [], unklar }); mahnGesehen.add(b.mail || b); await mahnDok(x, b, stufe, [], parseDate(b.mail && b.mail.date) || parseDate(x.datum) || todayISO()); return true; }
@@ -414,7 +474,7 @@ async function eingangDrop(fileList) {
     ${ausgangNeu.length ? `<p><b>${ausgangNeu.length}</b> Ausgangsrechnung${ausgangNeu.length === 1 ? '' : 'en'} aus der PDF angelegt (Dateiname = Rechnungsnummer) – bitte kurz prüfen:</p><div class="tw"><table class="tb click"><tbody>${ausgangNeu.map(r => `<tr data-act="rechnung" data-id="${r.id}"><td class="mono">${esc(r.nummer)}</td><td>${esc(r.partner || '')}</td><td>${fmtD(r.datum)}</td><td class="num">${fmtE(r.brutto)}</td><td class="small">${esc(r.dateiname || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${auszuege.length ? `<p><b>${auszuege.length}</b> ${auszuege.length === 1 ? 'Kontoauszug' : 'Kontoauszüge'} eingelesen und mit den Ein- und Ausgaben abgeglichen${res.n ? ` – <b>${res.n}</b> Zahlung${res.n === 1 ? '' : 'en'} automatisch zugeordnet` : ''}:</p><div class="tw"><table class="tb click"><tbody>${auszuege.map(x => `<tr><td>🏦 ${esc(x.name)}</td><td>${x.von ? fmtD(x.von) + ' – ' + fmtD(x.bis) : ''}</td><td class="num">${x.n} Buchungen</td><td>${x.neu} neu${x.n - x.neu ? ', ' + (x.n - x.neu) + ' schon da' : ''}</td><td>${x.probe === 'ok' ? badge({ cls: 'st-ok', label: '✓ Saldo stimmt' }) : x.probe ? badge({ cls: 'st-warn', label: x.probe }) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${verknuepft.length ? `<p><b>${verknuepft.length}</b> Gutschrift${verknuepft.length === 1 ? '' : 'en'}/Korrektur${verknuepft.length === 1 ? '' : 'en'} direkt mit der Rechnung verknüpft:</p><div class="tw"><table class="tb click"><tbody>${verknuepft.map(({ g, r }) => `<tr data-act="rechnung" data-id="${r.id}"><td>${esc(g.art || 'Gutschrift')} ${esc(g.nummer || '')}</td><td class="num">${fmtE(g.brutto)}</td><td>→ ${esc(r.nummer || '')} ${esc(r.partner || '')}</td><td class="num">${fmtE(r.brutto)}</td><td>noch offen ${fmtE(Math.max(0, rStatus(r).offen))}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    ${mahnungen.length ? `<p><b>${mahnungen.length}</b> Mahnung${mahnungen.length === 1 ? '' : 'en'} erkannt:</p><div class="tw"><table class="tb click"><tbody>${mahnungen.map(m => m.ziele.length ? m.ziele.map(r => `<tr data-act="rechnung" data-id="${r.id}"><td>${esc(m.label)}</td><td>${esc(r.partner || '')}</td><td class="mono">${esc(r.nummer || '')}</td><td class="num">${fmtE(r.brutto)}</td><td>→ Status jetzt <b>${esc(r.status_excel)}</b></td></tr>`).join('')
+    ${mahnungen.length ? `<p><b>${mahnungen.length}</b> Mahnung${mahnungen.length === 1 ? '' : 'en'} erkannt:</p><div class="tw"><table class="tb click"><tbody>${mahnungen.map(m => m.ziele.length ? m.ziele.map(r => `<tr data-act="rechnung" data-id="${r.id}"><td>${esc(m.label)}</td><td>${esc(r.partner || '')}</td><td class="mono">${esc(r.nummer || '')}</td><td class="num">${fmtE(r.brutto)}</td><td>${typeof istEntwurf === 'function' && istEntwurf(r) ? '＋ <b>neu angelegt</b> – war noch nicht in der App, bitte unten freigeben' : `→ Status jetzt <b>${esc(r.status_excel)}</b>`}</td></tr>`).join('') + (m.unklar ? `<tr><td>${esc(m.label)}</td><td colspan="4" class="muted">${esc(m.unklar)}</td></tr>` : '')
       : `<tr><td>${esc(m.label)}</td><td>${esc(m.partner)}</td><td class="mono">${esc(m.nrn.join(', '))}</td><td></td><td class="muted">${m.unklar ? esc(m.unklar) : 'Rechnung ist noch nicht in der App und in der Mahnung stand kein Betrag – bitte die Rechnung hochladen, dann die Mahnung nochmal'}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${mahnPlatz.length ? `<div class="warn">Diese Einträge hat eine frühere Mahnung als eigene Rechnung angelegt, obwohl die echte Rechnung schon da ist – die Mahnung hängt jetzt an der echten Rechnung. Bitte den doppelten Eintrag öffnen und „↔ Mahnung an diese Rechnung hängen“ klicken (oder löschen):<div class="tw"><table class="tb click"><tbody>${mahnPlatz.map(r => `<tr data-act="rechnung" data-id="${r.id}"><td>${esc(r.partner || '')}</td><td class="mono">${esc(r.nummer || '')}</td><td>${fmtD(r.datum)}</td><td class="num">${fmtE(r.brutto)}</td><td class="small muted">${esc(r.status_excel || '')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     ${avise.length ? `<p><b>${avise.length}</b> Zahlungsavis abgelegt (unter „Zahlungsavis“, nicht im Rechnungseingang):</p><div class="tw"><table class="tb click"><tbody>${avise.map(({ a, bezug }) => `<tr data-act="avisD" data-id="${a.id}"><td>📨 ${esc(a.partner || '')}</td><td>${fmtD(a.datum)}</td><td class="num">${a.betrag != null ? fmtE(a.betrag) : ''}</td><td class="small">${bezug.length ? '→ ' + bezug.map(x => esc(x.nummer || '') + ' (' + esc(x.status_excel || '') + ')').join(', ') : '<span class="muted">keine passende Rechnung gefunden</span>'}</td><td>${a.bank_id ? badge({ cls: 'st-ok', label: '✓ in Bank' }) : badge({ cls: 'st-warn', label: 'Abbuchung offen' })}</td></tr>`).join('')}</tbody></table></div>` : ''}
