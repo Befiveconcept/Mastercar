@@ -92,7 +92,32 @@ function sheetZurueck() {
   p.id = 'sheet'; document.body.appendChild(p);
 }
 function closeSheet() { $('#sheet')?.remove(); SHEET_STACK.length = 0; }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sheet')) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sheet')) closeSheet(); else if (e.key === 'Escape' && $('#pdfR')) pdfRechtsZu(); });
+
+/* PDF rechts neben der Tabelle im selben Tab: Knopf mit data-pdf-rechts="Pfad" (data-titel optional); nochmal klicken = zu */
+(() => { const s = document.createElement('style'); s.textContent = `
+#pdfR{position:fixed;top:0;right:0;bottom:0;width:min(46vw,820px);z-index:90;background:var(--bg);border-left:1px solid var(--line);box-shadow:-20px 0 50px rgba(0,0,0,.45);display:flex;flex-direction:column}
+#pdfR header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}#pdfR header b{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pdfR .pdfR-body{flex:1;display:flex;padding:8px}#pdfR iframe{flex:1;width:100%;border:0;border-radius:8px;background:#fff}#pdfR img{max-width:100%;object-fit:contain}
+body.pdf-auf .mainwrap{margin-right:min(46vw,820px)}tr.pdf-on td{background:rgba(255,214,10,.12)}
+.pdf-btn{background:none;border:0;cursor:pointer;font-size:16px;padding:2px 4px;border-radius:6px}.pdf-btn:hover{background:var(--surface)}
+@media (max-width:900px){#pdfR{width:100%}body.pdf-auf .mainwrap{margin-right:0}}`; document.head.appendChild(s); })();
+function pdfRechtsZu() { $('#pdfR')?.remove(); document.body.classList.remove('pdf-auf'); $$('tr.pdf-on').forEach(t => t.classList.remove('pdf-on')); }
+async function pdfRechts(datei, titel, zeile) {
+  let p = $('#pdfR');
+  if (p && p.dataset.f === datei) return pdfRechtsZu();
+  if (!p) { p = document.createElement('aside'); p.id = 'pdfR'; document.body.appendChild(p); }
+  p.dataset.f = datei; document.body.classList.add('pdf-auf');
+  $$('tr.pdf-on').forEach(t => t.classList.remove('pdf-on')); if (zeile) zeile.classList.add('pdf-on');
+  p.innerHTML = `<header><b>📄 ${esc(titel || datei.split('/').pop())}</b><a class="btn sm" id="pdfRneu" target="_blank" rel="noopener" hidden>Neues Fenster</a><button class="icon-btn" id="pdfRzu" aria-label="PDF schließen">✕</button></header><div class="pdfR-body"><div class="muted small">PDF wird geladen …</div></div>`;
+  $('#pdfRzu', p).onclick = pdfRechtsZu;
+  try { const u = await DB.fileUrl(datei); if (p.dataset.f !== datei) return;
+    $('.pdfR-body', p).innerHTML = !u ? 'PDF nicht gefunden.' : /\.(png|jpe?g|webp|gif)$/i.test(datei) ? `<img src="${u}" alt="Beleg">` : `<iframe src="${u}" title="PDF"></iframe>`;
+    if (u) { const a = $('#pdfRneu', p); a.href = u; a.hidden = false; }
+  } catch (e) { $('.pdfR-body', p).textContent = 'PDF nicht geladen: ' + e.message; }
+}
+/* in der Fangphase, damit der Klick nicht auch die Zeile (Detailfenster) öffnet */
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-pdf-rechts]'); if (!b) return; e.preventDefault(); e.stopPropagation(); pdfRechts(b.dataset.pdfRechts, b.dataset.titel, b.closest('tr')); }, true);
 
 function busy(on, text) {
   let b = $('#busy'); if (!b) { b = document.createElement('div'); b.id = 'busy'; b.innerHTML = '<div class="wheel"></div><span></span>'; document.body.appendChild(b); }
