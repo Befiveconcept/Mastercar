@@ -23,7 +23,7 @@ zahlweg: wie laut Rechnung bezahlt wird – "lastschrift" (SEPA-Lastschrift, „
 kontoauszug=true (und sonst nichts ausfüllen), wenn es ein Kontoauszug / eine Umsatzliste einer Bank ist.
 Zahlungsavis (Zahlungsankündigung, Lastschrift-Vorabinformation, Zahlungsbestätigung/Überweisungsavis eines Kunden oder Lieferanten): ist_rechnung=true, art="Zahlungsavis", lieferant = wer das Avis geschickt hat, nummer = die Nummer des Avis (steht als Avis-Nr., Zahlungsavis-Nr., Zahlungsnummer, Belegnummer, Referenz oder Dokumentnummer – unbedingt angeben, nie leer lassen, wenn irgendeine solche Nummer vorkommt), datum = Datum des Avis, brutto=0, netto=0, mwst=0, avis_betrag = genannte Zahlungssumme, avis_rechnungen = alle genannten Rechnungsnummern (z. B. ["R26-0491","4711"]; gibt es die Spalten „Beleg“ und „Ihr Beleg“ wie bei PV Automotive, nimm die Nummer aus „Ihr Beleg“ – das ist die Nummer auf der Rechnung bzw. Gutschrift; Zeilen ohne eigene Rechnungsnummer wie Bankspesen, Bearbeitungsgebühren oder Rückbelastung weglassen), avis_daten = das Rechnungs-/Belegdatum jeder genannten Rechnung in derselben Reihenfolge (z. B. ["22.12.2025","05.01.2026"]).
 bezug_rechnung: bei Gutschrift, Korrektur oder Storno die Nummer der ursprünglichen Rechnung, auf die sie sich bezieht (steht meist als „zu Rechnung …“, „Bezug“, „Originalrechnung“), sonst "". Gutschriften und Korrekturen, die den Betrag mindern (Rückgabe, Kundenrückgabe, Gutschriftsbetrag, negative Summen), mit gutschrift=true und netto/mwst/brutto NEGATIV, so wie auf dem Beleg (z. B. -162.65). art="Korrektur" bei „Korrekturrechnung“. Nur wenn eine Korrektur den Betrag ERHÖHT (Nachberechnung, wir müssen mehr zahlen): "nachberechnung":true und Beträge positiv.
-mahnung: 0 = keine Mahnung. 1 = Zahlungserinnerung, 1. Mahnung oder Mail/Schreiben, dass eine Rechnung „noch offen“ ist. 2 = 2. Mahnung. 3 = 3./letzte Mahnung, Inkasso-Androhung. Gilt auch, wenn die Rechnung selbst nur angehängt ist und Mail oder Schreiben auf die offene Zahlung hinweist; dann die Felder der angehängten Rechnung trotzdem ausfüllen. mahnung_rechnungen = alle angemahnten Rechnungsnummern. mahnung_posten = jede angemahnte Rechnung bzw. Lieferung einzeln: [{"nummer":"Rechnungs- oder Lieferscheinnummer, sonst leer","datum":"JJJJ-MM-TT Rechnungs- bzw. Lieferdatum","betrag": ursprünglicher Rechnungsbetrag}]. Mahngebühren, Verzugszinsen, pauschalierter Schadensersatz u. ä. als Summe in mahngebuehr, NICHT in den Posten. Bei einer Mahnung ist brutto der ursprüngliche Rechnungsbetrag OHNE diese Gebühren. Mahnung vom Finanzamt (Rückstände je Steuerart): jede Tabellenzeile als eigener Posten {"nummer":"","steuerart":"Lohnsteuer|Solidaritätszuschlag|Kirchensteuer|Umsatzsteuer|Säumniszuschlag|…","zeitraum":"JJJJ-MM des Steuerzeitraums (Quartal: erster Monat)","datum":"Fälligkeitstag","betrag":Betrag}, Säumniszuschläge hier ebenfalls als Posten (steuerart „Säumniszuschlag“) und zusätzlich ihre Summe in mahngebuehr; nummer = Steuernummer, brutto = Gesamtsumme. Bestell-, Kunden-, Vertrags- oder Zahlungsreferenzen (z. B. „KD5534365L2“ als Verwendungszweck) sind KEINE Rechnungsnummern. lieferant = der eigentliche Verkäufer (z. B. FLYERALARM), nicht der Zahlungsdienst/Inkasso (Ratepay, Klarna, Billie …).
+mahnung: 0 = keine Mahnung. 1 = Zahlungserinnerung, 1. Mahnung oder Mail/Schreiben, dass eine Rechnung „noch offen“ ist. 2 = 2. Mahnung. 3 = 3./letzte Mahnung, Inkasso-Androhung. Gilt auch, wenn die Rechnung selbst nur angehängt ist und Mail oder Schreiben auf die offene Zahlung hinweist; dann die Felder der angehängten Rechnung trotzdem ausfüllen. mahnung_rechnungen = alle angemahnten Rechnungsnummern. mahnung_posten = jede angemahnte Rechnung bzw. Lieferung einzeln: [{"nummer":"Rechnungs- oder Lieferscheinnummer, sonst leer","datum":"JJJJ-MM-TT Rechnungs- bzw. Lieferdatum","faellig":"JJJJ-MM-TT oder leer","betrag": ursprünglicher Rechnungsbetrag, Gutschriften in der Liste NEGATIV}]. Mahngebühren, Verzugszinsen, pauschalierter Schadensersatz u. ä. als Summe in mahngebuehr, NICHT in den Posten. Bei einer Mahnung ist brutto der ursprüngliche Rechnungsbetrag OHNE diese Gebühren. Mahnung vom Finanzamt (Rückstände je Steuerart): jede Tabellenzeile als eigener Posten {"nummer":"","steuerart":"Lohnsteuer|Solidaritätszuschlag|Kirchensteuer|Umsatzsteuer|Säumniszuschlag|…","zeitraum":"JJJJ-MM des Steuerzeitraums (Quartal: erster Monat)","datum":"Fälligkeitstag","betrag":Betrag}, Säumniszuschläge hier ebenfalls als Posten (steuerart „Säumniszuschlag“) und zusätzlich ihre Summe in mahngebuehr; nummer = Steuernummer, brutto = Gesamtsumme. Bestell-, Kunden-, Vertrags- oder Zahlungsreferenzen (z. B. „KD5534365L2“ als Verwendungszweck) sind KEINE Rechnungsnummern. lieferant = der eigentliche Verkäufer (z. B. FLYERALARM), nicht der Zahlungsdienst/Inkasso (Ratepay, Klarna, Billie …).
 eigene_rechnung=true, wenn Mastercar Bornheim / VE Sportmanagement selbst die Rechnung AUSGESTELLT hat (Kundenrechnung der Werkstatt, Nummer wie R26-0491); dann bei "lieferant" den KUNDEN eintragen, dazu kennzeichen, kundennr, zahlart (falls angegeben: bar, ec/Karte, Überweisung), lohn = Arbeitslohn netto, teile = Ersatzteile netto.`, { files, tier: 'quick' });
 }
 
@@ -144,11 +144,13 @@ const MAHN_MERK = 'Aus Mahnung angelegt – Rechnungs-PDF fehlt noch';
 /* Welche vorhandene(n) Eingangsrechnung(en) meint die Mahnung?
    1) Rechnungsnummer · 2) sonst gleicher Lieferant + Rechnungsbetrag (z. B. FLYERALARM über Ratepay: dort stehen nur Kunden-/Bestellreferenzen).
    Unklar (mehrere gleich gute Rechnungen) → nichts raten, keine neue Rechnung anlegen. */
+/* gleiche Rechnungsnummer, auch ohne führende Nullen geschrieben („0126489961“ = „126489961“) */
+const gleicheRNr = (a, b) => { const k = s => normNr(s).replace(/^0+/, ''); return !!k(a) && k(a) === k(b); };
 function mahnZiele(x, b, nrn, posten) {
   const basis = S.rechnungen.filter(r => r.richtung === 'eingang' && !['Mahnung', 'Zahlungsavis'].includes(r.art) && !DOK_ARTEN.includes(r.art) && !istStornoLaut(r.status_excel) && (+r.brutto || 0) > 0);
   const platz = [];   // Platzhalter, die eine frühere Mahnung fälschlich als eigene Rechnung angelegt hat, obwohl die echte Rechnung da ist
   const echt = l => { const e = l.filter(r => !String(r.notiz || '').includes(MAHN_MERK)); if (!e.length) return l; l.filter(r => !e.includes(r)).forEach(r => platz.push(r)); return e; };
-  const perNr = basis.filter(r => r.nummer && nrn.some(n => normNr(n) === normNr(r.nummer)));
+  const perNr = basis.filter(r => r.nummer && nrn.some(n => gleicheRNr(n, r.nummer)));
   const istPlatz = r => String(r.notiz || '').includes(MAHN_MERK);
   if (perNr.some(r => !istPlatz(r))) return { ziele: echt(perNr), platz };
   /* nur ein Platzhalter hat die Nummer (z. B. Kundenreferenz aus einer früheren Mahnung): erst nach der echten Rechnung über Lieferant + Betrag suchen */
@@ -204,6 +206,49 @@ function steuerZiel(gr) {
   return c.length === 1 ? c[0] : c.length ? 'unklar' : null;
 }
 
+/* ---------- Mehrere Schreiben in einer PDF (z. B. Stapel-Scan) ----------
+   Die KI sagt, welche Seiten zusammengehören; daraus wird je Rechnung/Schreiben eine eigene PDF, die dann ganz normal verarbeitet wird. */
+let PDF_LIB = null;
+function pdfLibLaden() {
+  if (window.PDFLib) return Promise.resolve();
+  return PDF_LIB || (PDF_LIB = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'; s.onload = () => res(); s.onerror = () => { PDF_LIB = null; rej(new Error('PDF-Werkzeug nicht geladen')); }; document.head.appendChild(s); }));
+}
+/* KI-Antwort → Seitengruppen: jede Seite genau einmal; vergessene Seiten gehören zum Schreiben davor */
+function seitenGruppen(dokumente, n) {
+  const von = new Array(n).fill(-1);
+  (Array.isArray(dokumente) ? dokumente : []).forEach((d, i) => (Array.isArray(d && d.seiten) ? d.seiten : []).forEach(s => { const p = parseInt(s) - 1; if (p >= 0 && p < n && von[p] < 0) von[p] = i; }));
+  const erste = von.find(v => v >= 0); if (erste === undefined) return [von.map((_, p) => p)];
+  let vor = erste; von.forEach((v, p) => { if (v < 0) von[p] = vor; else vor = v; });
+  const g = new Map(); von.forEach((v, p) => { if (!g.has(v)) g.set(v, []); g.get(v).push(p); });
+  return [...g.values()];
+}
+async function kiSeitenTrennen(b, n) {
+  const j = await DB.aiJson(`Diese PDF hat ${n} Seiten und ist der Posteingang einer Firma. Oft werden mehrere Schreiben zusammen in eine PDF gescannt. Stelle fest, welche Seiten zusammengehören.
+Jede Rechnung, Gutschrift, Mahnung/Zahlungserinnerung und jedes Avis ist ein EIGENES Dokument, auch wenn sie vom selben Absender kommen (andere Rechnungsnummer = anderes Dokument).
+Zusammen bleiben: Folgeseiten desselben Schreibens (Seite 2 von 3, Übertrag, Summe auf der nächsten Seite), Rückseiten, AGB, Lieferscheine, Stunden- und Prüfberichte zu einer Rechnung, leere Seiten (zum Schreiben davor) sowie eine Mahnung mit angehängter Kopie der angemahnten Rechnung. Ein Kontoauszug ist immer EIN Dokument.
+Im Zweifel nicht trennen. Jede Seite von 1 bis ${n} genau einmal nennen.
+Antworte nur mit JSON: {"dokumente":[{"seiten":[1,2],"art":"Rechnung|Gutschrift|Mahnung|Avis|Kontoauszug|Sonstiges","absender":"","nummer":""}]}`, { files: [{ type: 'application/pdf', data: await fileToB64(b.file) }], tier: 'quick' });
+  return seitenGruppen(j && j.dokumente, n);
+}
+/* gibt [b] zurück, wenn nichts zu trennen ist, sonst einen Beleg je Schreiben */
+async function pdfTeilen(b) {
+  if (!DB.aiOn || !/pdf/.test(b.type || '') || b.file.size >= 15e6 || istAuszugName(b.name) || ausgangAusText(b.name)) return [b];
+  let L, src, n;
+  try { await pdfLibLaden(); L = window.PDFLib; src = await L.PDFDocument.load(await b.file.arrayBuffer(), { updateMetadata: false }); n = src.getPageCount(); }
+  catch (e) { console.warn('PDF nicht teilbar', e); return [{ ...b, ungeteilt: true }]; }   /* z. B. verschlüsselt: wie bisher als ein Beleg */
+  if (n < 2) return [b];
+  const gruppen = await kiSeitenTrennen(b, n); if (gruppen.length < 2) return [b];
+  const teile = [], stamm = b.name.replace(/\.pdf$/i, '');
+  for (let i = 0; i < gruppen.length; i++) {
+    /* ohne Zeitstempel speichern: gleiche PDF ergibt gleiche Teile (wichtig für „schon vorhanden“) */
+    const d = await L.PDFDocument.create({ updateMetadata: false });
+    (await d.copyPages(src, gruppen[i])).forEach(p => d.addPage(p));
+    const name = `${stamm}_Teil ${i + 1}.pdf`;
+    teile.push({ ...b, name, type: 'application/pdf', file: new File([await d.save()], name, { type: 'application/pdf' }), seiten: gruppen[i].map(p => p + 1) });
+  }
+  return teile;
+}
+
 /* ---------- Sammelkorb: Dateien erst sammeln (mehrmals reinziehen/auswählen), dann mit einem Klick verarbeiten ---------- */
 const KORB = [];
 const kb = n => n > 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
@@ -251,7 +296,7 @@ async function eingangDrop(fileList) {
   busy(true, 'Lese Belege …');
   const belege = []; for (const f of docs) { try { belege.push(...(await fileToBelege(f)).map(b => ({ ...b, quelle: f }))); } catch (e) { console.warn(e); } }   // quelle = Originaldatei (für „zurück in den Stapel“)
   if (!belege.length) { busy(false); return toast('Kein Beleg (PDF/Bild) gefunden.'); }
-  const neu = [], doppelt = [], fehler = [], keine = [], ergaenzt = [], avise = [], mahnungen = [], mahnGesehen = new Set(), verknuepft = [], auszuege = [], ausgangNeu = [], umbenannt = [], zurueck = new Set(), vorjahrNeu = [], mahnPlatz = [];
+  const neu = [], doppelt = [], fehler = [], keine = [], ergaenzt = [], avise = [], mahnungen = [], mahnGesehen = new Set(), verknuepft = [], auszuege = [], ausgangNeu = [], umbenannt = [], zurueck = new Set(), vorjahrNeu = [], mahnPlatz = [], aufgeteilt = [], ungeteilt = [];
   buildIdx();
   // Viele PDFs: immer 3 gleichzeitig von der KI lesen lassen
   let fertig = 0;
@@ -264,8 +309,8 @@ async function eingangDrop(fileList) {
       umbenannt.push(S.rechnungen.find(x => x.id === r.id) || r); return;
     }
     // Rechnung wurde aus einer Mahnung angelegt (PDF = Mahnschreiben) → jetzt die echte Rechnungs-PDF hinterlegen
-    if (r.datei && String(r.notiz || '').includes(MAHN_MERK)) {
-      const alt = r.datei; await belegAnhaengen(r, b.file); await DB.removeFile(alt).catch(e => console.warn(e));
+    if (String(r.notiz || '').includes(MAHN_MERK)) {
+      const alt = r.datei; await belegAnhaengen(r, b.file); if (alt) await DB.removeFile(alt).catch(e => console.warn(e));
       const neu = S.rechnungen.find(x => x.id === r.id) || r;
       const p = { notiz: String(neu.notiz || '').split(' · ').filter(t => t !== MAHN_MERK).join(' · ') || null };
       /* Beim Anlegen aus der Mahnung standen Datum/Betrag der Mahnung drin – jetzt die Werte der echten Rechnung übernehmen */
@@ -340,6 +385,7 @@ async function eingangDrop(fileList) {
     const { ziele, unklar, platz } = mahnZiele(x, b, nrn, posten);
     platz.forEach(r => { if (!mahnPlatz.includes(r)) mahnPlatz.push(r); });
     if (unklar) { if (!mahnGesehen.has(b.mail || b)) mahnungen.push({ label: MLABEL[stufe - 1], partner: String(x.lieferant || '').trim() || b.name, nrn, ziele: [], unklar }); mahnGesehen.add(b.mail || b); await mahnDok(x, b, stufe, [], parseDate(b.mail && b.mail.date) || parseDate(x.datum) || todayISO()); return true; }
+    const mitNr = posten.filter(p => String(p.nummer || '').trim() && parseNum(p.betrag)), mehrere = mitNr.length > 1;
     const mailKey = b.mail || b;   // eine Mail mit mehreren Anhängen nur einmal als Mahnung zählen
     const ersteMal = !mahnGesehen.has(mailKey); mahnGesehen.add(mailKey);
     const datum = parseDate(b.mail && b.mail.date) || parseDate(x.datum) || todayISO();
@@ -353,7 +399,29 @@ async function eingangDrop(fileList) {
         const z = `${label} ${merk}${bezahlt ? ' – war als bezahlt markiert, bitte prüfen' : ''}`;
         await DB.update('rechnungen', r.id, { status_excel: label, bezahlt_extern: false, notiz: [r.notiz, z].filter(Boolean).join(' · ') });
       }
-      if (ziele.length) mahnungen.push({ label: MLABEL[stufe - 1], partner: ziele[0].partner, nrn, ziele: ziele.map(r => S.rechnungen.find(y => y.id === r.id)) });
+      if (ziele.length && !mehrere) mahnungen.push({ label: MLABEL[stufe - 1], partner: ziele[0].partner, nrn, ziele: ziele.map(r => S.rechnungen.find(y => y.id === r.id)) });
+    }
+    /* Mahnung über mehrere Rechnungen: fehlende einzeln als Entwurf anlegen – nie eine Rechnung über die Gesamtsumme */
+    if (mehrere) {
+      const da = [], angelegt = [];
+      for (const p of mitNr) {
+        const betrag = r2(parseNum(p.betrag)), nummer = String(p.nummer).trim();
+        if (ziele.some(r => gleicheRNr(r.nummer, nummer) || eq(+r.brutto, betrag) || eq(sollOf(r), betrag))) continue;
+        const tokP = nameTokens(x.lieferant || '')[0] || '';
+        const alt = alleRechnungen().find(r => r.richtung === 'eingang' && !DOK_ARTEN.includes(r.art) && gleicheRNr(r.nummer, nummer) && (+r.brutto || 0) * betrag >= 0 && (eq(+r.brutto, betrag) || (tokP && nameTokens(r.partner || '')[0] === tokP)));
+        if (alt) { da.push(alt); continue; }
+        const gs = betrag < 0;
+        const n = await eins(b, { lieferant: x.lieferant, iban: x.iban, kostenart: x.kostenart, unterkonto: x.unterkonto, zahlweg: x.zahlweg, nummer, datum: p.datum, faellig: p.faellig, brutto: betrag, ist_rechnung: true, art: gs ? 'Gutschrift' : 'Rechnung', gutschrift: gs,
+          bezahlung: 'offen', _ausMahnung: true, _mahnDatum: datum, _mahnStatus: gs ? null : MLABEL[stufe - 1] });
+        if (!n) continue;
+        /* stand schon ohne passende Nummer in der App (z. B. Excel-Zeile) → nur Mahnstatus setzen */
+        if (!istEntwurf(n) && !gs && !String(n.notiz || '').includes(`am ${fmtD(datum)} erhalten`)) { const lb = MLABEL[Math.min(3, Math.max(stufe, (MSTUFE[n.status_excel] || 0) + 1)) - 1]; await DB.update('rechnungen', n.id, { status_excel: lb, bezahlt_extern: false, notiz: [n.notiz, `${lb} am ${fmtD(datum)} erhalten`].filter(Boolean).join(' · ') }); }
+        angelegt.push(n);
+      }
+      const alle = ziele.concat(da, angelegt).map(r => alleRechnungen().find(y => y.id === r.id) || r);
+      if (ersteMal || angelegt.length) mahnungen.push({ label: MLABEL[stufe - 1], partner: String(x.lieferant || '').trim() || b.name, nrn, ziele: alle, wartet: da.map(r => r.id) });
+      await mahnDok(x, b, stufe, alle, datum);
+      return true;
     }
     if (ziele.length) {
       // Rechnung hängt an der Mahnung und hat noch keine PDF → ergänzen
@@ -368,17 +436,17 @@ async function eingangDrop(fileList) {
     await mahnDok(x, b, stufe, [], datum);   // Mahnschreiben trotzdem ablegen (Rechnung kommt später)
     return true;
   };
-  const eins = async b => {
+  const eins = async (b, vor) => {   /* vor = Werte stehen schon fest (Rechnung aus einer Mahnung) → KI nicht nochmal fragen */
     try {
       // Mail ohne PDF-Anhang: aus dem Mailtext eine PDF machen, damit jede Buchung eine PDF hat
       if (b.type === 'message/rfc822' && b.mail) { b.file = new File([textPdf(b.mail.subject || 'E-Mail', `Von: ${b.mail.from}\n\n${b.mail.text}`)], (b.mail.subject || 'Mail') + '.pdf', { type: 'application/pdf' }); b.type = 'application/pdf'; b.name = b.file.name; }
       // Eigene Kundenrechnung (R26-…) am Dateinamen erkannt → PDF direkt an die Ausgangsrechnung, ohne KI
-      const eigen = ausgangAusText(b.name); if (eigen) return anhaengen(eigen, b);
+      const eigen = !vor && ausgangAusText(b.name); if (eigen) return anhaengen(eigen, b);
       // Kontoauszug (am Dateinamen erkannt) → alle Buchungen in die Bank
-      if (istAuszugName(b.name) && DB.aiOn) { auszuege.push(await kontoauszugImport(b)); return; }
-      let x = null;
+      if (!vor && istAuszugName(b.name) && DB.aiOn) { auszuege.push(await kontoauszugImport(b)); return; }
+      let x = vor || null;
       // KI nicht erreichbar (nach 3 Versuchen): nichts Halbes anlegen – Datei zurück in den Stapel zum erneuten Verarbeiten
-      if (DB.aiOn) { try { x = await kiBelegLesen(b); } catch (e) { zurueck.add(b.quelle || b.file); fehler.push(b.name + ': ' + aiErr(e) + ' – liegt wieder im Stapel'); return; } }
+      if (DB.aiOn && !vor) { try { x = await kiBelegLesen(b); } catch (e) { zurueck.add(b.quelle || b.file); fehler.push(b.name + ': ' + aiErr(e) + ' – liegt wieder im Stapel'); return; } }
       if (x && x.kontoauszug) { auszuege.push(await kontoauszugImport(b)); return; }   // KI hat einen Kontoauszug erkannt
       if (x && +x.mahnung > 0 && await mahnungVerarbeiten(x, b)) return;
       if (x && x.ist_rechnung === false) { keine.push(b.name); return; }
@@ -419,13 +487,13 @@ async function eingangDrop(fileList) {
       /* Mahnschreiben/Avis mit derselben Nummer sind nicht die Rechnung – sonst wird die echte Rechnung als „schon vorhanden“ verworfen */
       const da = nummer && S.rechnungen.find(r => r.richtung === 'eingang' && r.nummer && !DOK_ARTEN.includes(r.art) && gleicheNr(r) && !(brutto && (+r.brutto || 0) * brutto < 0) &&   // Gutschrift ≠ Rechnung
         (r.schluessel === schluessel || (tok && (nameTokens(r.partner || '')[0] || '') === tok) || (brutto != null && eq(Math.abs(r.brutto || 0), Math.abs(brutto)))));
-      if (da) return anhaengen(da, b, { datum: parseDate(x.datum), faellig: parseDate(x.faellig), brutto, netto, mwst });
+      if (da) return vor ? da : anhaengen(da, b, { datum: parseDate(x.datum), faellig: parseDate(x.faellig), brutto, netto, mwst });
       const datum = parseDate(x.datum) || todayISO();
       // Buchung aus der Excel ohne (oder mit anders geschriebener) Rechnungsnummer: gleiche Firma, gleicher Betrag, Datum ±5 Tage, noch keine PDF → PDF dort anhängen
       if (tok && brutto != null) {
         const c = S.rechnungen.filter(r => r.richtung === 'eingang' && !r.datei && !DOK_ARTEN.includes(r.art) && eq(+r.brutto || 0, brutto) && (nameTokens(r.partner || '')[0] || '') === tok
           && r.datum && Math.abs(daysBetween(r.datum, datum)) <= 5 && !(nummer && r.nummer && normNr(r.nummer) !== normNr(nummer) && !normNr(r.nummer).includes(normNr(nummer)) && !normNr(nummer).includes(normNr(r.nummer))));
-        if (c.length === 1) { if (nummer && !c[0].nummer) await DB.update('rechnungen', c[0].id, { nummer }); return anhaengen(S.rechnungen.find(r => r.id === c[0].id) || c[0], b); }
+        if (c.length === 1) { if (nummer && !c[0].nummer) await DB.update('rechnungen', c[0].id, { nummer }); if (vor) return c[0]; return anhaengen(S.rechnungen.find(r => r.id === c[0].id) || c[0], b); }
       }
       const kaF = firmaKostenart(partner || b.name);   /* feste Kostenart der Firma geht vor */
       const row = { richtung: 'eingang', nummer: nummer || null, datum, faellig: parseDate(x.faellig), partner: partner || b.name, netto, mwst, brutto: r2(brutto || 0),
@@ -434,7 +502,7 @@ async function eingangDrop(fileList) {
         beschreibung: String(x.beschreibung || '').trim() || (b.mail ? b.mail.subject : null), zahlart: zahlartVorschlag(partner, x),
         datei: null, dateiname: b.name, quelle: 'entwurf:' + (DB.aiOn && x.brutto != null ? 'ki' : 'manuell'), geprueft: false, schluessel,   /* erst „Freigeben“ macht daraus eine echte Rechnung */
         status_excel: x._mahnStatus ? x._mahnStatus : x.bezahlung === 'bereits_bezahlt' ? 'Bezahlt' : (x.bezahlung === 'lastschrift' || zahlartVorschlag(partner, x) === 'sepa') ? 'Abbuchung offen' : 'Offen',
-        notiz: x._ausMahnung ? `${x._mahnStatus} ${'am ' + fmtD(parseDate(b.mail && b.mail.date) || datum) + ' erhalten'} · ${MAHN_MERK}` : x.bezahlung === 'lastschrift' ? 'Laut Beleg per Lastschrift' : x.bezahlung === 'bereits_bezahlt' ? 'Laut Beleg bereits bezahlt' : null };
+        notiz: x._ausMahnung ? `${x._mahnStatus || 'Gutschrift laut Mahnung'} ${'am ' + fmtD(x._mahnDatum || parseDate(b.mail && b.mail.date) || datum) + ' erhalten'} · ${MAHN_MERK}` : x.bezahlung === 'lastschrift' ? 'Laut Beleg per Lastschrift' : x.bezahlung === 'bereits_bezahlt' ? 'Laut Beleg bereits bezahlt' : null };
       // Datei nach Schema benennen: VE Sport_Lieferant_Art_Nummer_Datum.pdf – in der Cloud und (falls gewählt) im Ablage-Ordner
       row.fix = fixVorschlag(row);   // variabel / fix wie bisher beim selben Rechnungssteller
       dlpAnwenden(row, x);           // TÜV/DEKRA & Co.: durchlaufender Posten, keine MwSt
@@ -446,19 +514,28 @@ async function eingangDrop(fileList) {
       /* Mahnungen kamen vor der Rechnung (als Dokument ohne Rechnung abgelegt) → Mahnstatus übernehmen und gleich verknüpfen */
       const mahnVorher = nummer ? S.rechnungen.filter(r => r.art === 'Mahnung' && !r.bezug_id && r.nummer && gleicheNr(r) && (!tok || (nameTokens(r.partner || '')[0] || '') === tok)) : [];
       if (mahnVorher.length && !istBezahltLaut(row.status_excel)) { const st = Math.min(3, Math.max(...mahnVorher.map(m => MSTUFE[m.status_excel] || 1))); row.status_excel = MLABEL[st - 1]; }
-      Object.assign(row, await belegSpeichern(row, b.file));
+      if (vor) row.dateiname = null; else Object.assign(row, await belegSpeichern(row, b.file));   /* das Mahnschreiben liegt als eigenes Dokument ab */
       const added = await DB.insert('rechnungen', [row]);
       if (added.length) for (const m of mahnVorher) await DB.update('rechnungen', m.id, { bezug_id: added[0].id });
       if (orig && added.length) verknuepft.push({ g: added[0], r: orig });
-      if (added.length) neu.push(added[0]); else doppelt.push(b.name);
+      if (added.length) { neu.push(added[0]); return added[0]; } doppelt.push(b.name);
     } catch (e) { console.error(e); const netz = /fetch|network|timeout|load failed/i.test(String(e.message || e)); if (netz) zurueck.add(b.quelle || b.file);
       fehler.push(b.name + ': ' + (netz ? 'Verbindung unterbrochen – liegt wieder im Stapel' : (e.message || e))); }
-    finally { fertig++; busy(true, `Belege: ${fertig} von ${belege.length} fertig` + (DB.aiOn ? ' – KI liest …' : ' …')); }
+    finally { if (!vor) fertig++; busy(true, `Belege: ${fertig} von ${belege.length} fertig` + (DB.aiOn ? ' – KI liest …' : ' …')); }
   };
   const warte = belege.slice();
   /* jede Datei höchstens 4 Minuten – hängt eine, laufen die anderen weiter und sie kommt zurück in den Stapel */
   const mitLimit = b => { let fertigB = false; return Promise.race([eins(b).finally(() => { fertigB = true; }), new Promise(r => setTimeout(() => { if (!fertigB) { zurueck.add(b.quelle || b.file); fehler.push(b.name + ': hat zu lange gedauert – liegt wieder im Stapel, bitte einzeln nochmal'); } r(); }, 240000))]); };
-  await Promise.all([0, 1, 2].map(async () => { while (warte.length) await mitLimit(warte.shift()); }));
+  /* erst PDFs mit mehreren Schreiben aufteilen, dann jeden Teil einzeln verarbeiten */
+  const teilen = async b => {
+    try {
+      const t = await Promise.race([pdfTeilen(b), new Promise((_, rej) => setTimeout(() => rej(new Error('hat zu lange gedauert')), 240000))]);
+      if (t.length > 1) { aufgeteilt.push({ name: b.name, teile: t }); belege.push(...t.slice(1)); }
+      if (t[0].ungeteilt) ungeteilt.push(b.name);
+      return t;
+    } catch (e) { zurueck.add(b.quelle || b.file); fehler.push(b.name + ': ' + (e.code ? aiErr(e) : e.message || e) + ' – liegt wieder im Stapel'); fertig++; return []; }
+  };
+  await Promise.all([0, 1, 2].map(async () => { while (warte.length) for (const t of await teilen(warte.shift())) await mitLimit(t); }));
   if (zurueck.size) { [...zurueck].forEach(f => { if (!KORB.includes(f)) KORB.push(f); }); korbRender(true); }   // gescheiterte Dateien liegen wieder im Stapel → einfach nochmal „Verarbeiten“
   busy(true, 'Gleiche mit Bank ab …');
   const res = await autoAbgleich().catch(() => ({ n: 0 }));
@@ -467,6 +544,8 @@ async function eingangDrop(fileList) {
   // Neue Eingangsrechnungen → gleich als Prüfliste im Excel-Look (prüfen, korrigieren, freigeben); alles andere darüber
   const kopf = `${neu.length ? `<p><b>${neu.length}</b> Eingangsrechnung${neu.length === 1 ? '' : 'en'} ${DB.aiOn ? 'von der KI ausgelesen' : 'angelegt (Beträge bitte eintragen – KI nur online)'} – <b>übernommen werden sie erst mit „Freigeben“</b>.${res.n ? ' ' + res.n + ' Zahlung(en) automatisch zugeordnet.' : ''}${res.diff ? ` <b class="neg">⚠ ${res.diff} Sammelzahlung(en) mit Differenz bis 10 € – bitte unter Bank öffnen und entscheiden.</b>` : ''}</p>` : ''}
     ${vorjahrNeu.length ? `<div class="note small"><b>${vorjahrNeu.length}</b> noch offene Rechnung${vorjahrNeu.length === 1 ? '' : 'en'} aus dem Vorjahr (${vorjahrNeu.map(r => esc(r.nummer || r.partner || '')).join(', ')}): steh${vorjahrNeu.length === 1 ? 't' : 'en'} bei den offenen Rechnungen (Filter „aus Vorjahr“), zähl${vorjahrNeu.length === 1 ? 't' : 'en'} aber nicht in GuV/BWA 2026.</div>` : ''}
+    ${aufgeteilt.length ? `<div class="note">${aufgeteilt.map(a => `✂ <b>${esc(a.name)}</b> enthielt ${a.teile.length} Schreiben und wurde aufgeteilt (${a.teile.map(t => 'Seite ' + t.seiten.join(', ')).join(' · ')}).`).join('<br>')}</div>` : ''}
+    ${ungeteilt.length ? `<div class="warn small">Konnte nicht auf mehrere Rechnungen geprüft werden (geschützte PDF oder keine Verbindung): ${ungeteilt.map(esc).join(', ')}</div>` : ''}
     ${ablageMeldung(ABLAGE_LOG.slice(logStart))}`;
   const weitere = `
     ${ergaenzt.length ? `<p><b>${ergaenzt.length}</b> PDF${ergaenzt.length === 1 ? '' : 's'} an vorhandene Rechnungen gehängt:</p><div class="tw"><table class="tb click"><tbody>${ergaenzt.map(r => `<tr data-act="rechnung" data-id="${r.id}"><td>${r.richtung === 'ausgang' ? '↗ Ausgang' : '↘ Eingang'}</td><td>${esc(r.partner || '')}</td><td class="mono">${esc(r.nummer || '–')}</td><td>${fmtD(r.datum)}</td><td class="num">${fmtE(r.brutto)}</td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -474,7 +553,7 @@ async function eingangDrop(fileList) {
     ${ausgangNeu.length ? `<p><b>${ausgangNeu.length}</b> Ausgangsrechnung${ausgangNeu.length === 1 ? '' : 'en'} aus der PDF angelegt (Dateiname = Rechnungsnummer) – bitte kurz prüfen:</p><div class="tw"><table class="tb click"><tbody>${ausgangNeu.map(r => `<tr data-act="rechnung" data-id="${r.id}"><td class="mono">${esc(r.nummer)}</td><td>${esc(r.partner || '')}</td><td>${fmtD(r.datum)}</td><td class="num">${fmtE(r.brutto)}</td><td class="small">${esc(r.dateiname || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${auszuege.length ? `<p><b>${auszuege.length}</b> ${auszuege.length === 1 ? 'Kontoauszug' : 'Kontoauszüge'} eingelesen und mit den Ein- und Ausgaben abgeglichen${res.n ? ` – <b>${res.n}</b> Zahlung${res.n === 1 ? '' : 'en'} automatisch zugeordnet` : ''}:</p><div class="tw"><table class="tb click"><tbody>${auszuege.map(x => `<tr><td>🏦 ${esc(x.name)}</td><td>${x.von ? fmtD(x.von) + ' – ' + fmtD(x.bis) : ''}</td><td class="num">${x.n} Buchungen</td><td>${x.neu} neu${x.n - x.neu ? ', ' + (x.n - x.neu) + ' schon da' : ''}</td><td>${x.probe === 'ok' ? badge({ cls: 'st-ok', label: '✓ Saldo stimmt' }) : x.probe ? badge({ cls: 'st-warn', label: x.probe }) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${verknuepft.length ? `<p><b>${verknuepft.length}</b> Gutschrift${verknuepft.length === 1 ? '' : 'en'}/Korrektur${verknuepft.length === 1 ? '' : 'en'} direkt mit der Rechnung verknüpft:</p><div class="tw"><table class="tb click"><tbody>${verknuepft.map(({ g, r }) => `<tr data-act="rechnung" data-id="${r.id}"><td>${esc(g.art || 'Gutschrift')} ${esc(g.nummer || '')}</td><td class="num">${fmtE(g.brutto)}</td><td>→ ${esc(r.nummer || '')} ${esc(r.partner || '')}</td><td class="num">${fmtE(r.brutto)}</td><td>noch offen ${fmtE(Math.max(0, rStatus(r).offen))}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    ${mahnungen.length ? `<p><b>${mahnungen.length}</b> Mahnung${mahnungen.length === 1 ? '' : 'en'} erkannt:</p><div class="tw"><table class="tb click"><tbody>${mahnungen.map(m => m.ziele.length ? m.ziele.map(r => `<tr data-act="rechnung" data-id="${r.id}"><td>${esc(m.label)}</td><td>${esc(r.partner || '')}</td><td class="mono">${esc(r.nummer || '')}</td><td class="num">${fmtE(r.brutto)}</td><td>${typeof istEntwurf === 'function' && istEntwurf(r) ? '＋ <b>neu angelegt</b> – war noch nicht in der App, bitte unten freigeben' : `→ Status jetzt <b>${esc(r.status_excel)}</b>`}</td></tr>`).join('') + (m.unklar ? `<tr><td>${esc(m.label)}</td><td colspan="4" class="muted">${esc(m.unklar)}</td></tr>` : '')
+    ${mahnungen.length ? `<p><b>${mahnungen.length}</b> Mahnung${mahnungen.length === 1 ? '' : 'en'} erkannt:</p><div class="tw"><table class="tb click"><tbody>${mahnungen.map(m => m.ziele.length ? m.ziele.map(r => `<tr data-act="rechnung" data-id="${r.id}"><td>${esc(m.label)}</td><td>${esc(r.partner || '')}</td><td class="mono">${esc(r.nummer || '')}</td><td class="num">${fmtE(r.brutto)}</td><td>${typeof istEntwurf === 'function' && istEntwurf(r) ? (m.wartet && m.wartet.includes(r.id) ? 'schon angelegt, wartet noch auf Freigabe' : '＋ <b>neu angelegt</b> – war noch nicht in der App, bitte unten freigeben') : m.wartet && m.wartet.includes(r.id) ? 'schon in der App' : `→ Status jetzt <b>${esc(r.status_excel)}</b>`}</td></tr>`).join('') + (m.unklar ? `<tr><td>${esc(m.label)}</td><td colspan="4" class="muted">${esc(m.unklar)}</td></tr>` : '')
       : `<tr><td>${esc(m.label)}</td><td>${esc(m.partner)}</td><td class="mono">${esc(m.nrn.join(', '))}</td><td></td><td class="muted">${m.unklar ? esc(m.unklar) : 'Rechnung ist noch nicht in der App und in der Mahnung stand kein Betrag – bitte die Rechnung hochladen, dann die Mahnung nochmal'}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${mahnPlatz.length ? `<div class="warn">Diese Einträge hat eine frühere Mahnung als eigene Rechnung angelegt, obwohl die echte Rechnung schon da ist – die Mahnung hängt jetzt an der echten Rechnung. Bitte den doppelten Eintrag öffnen und „↔ Mahnung an diese Rechnung hängen“ klicken (oder löschen):<div class="tw"><table class="tb click"><tbody>${mahnPlatz.map(r => `<tr data-act="rechnung" data-id="${r.id}"><td>${esc(r.partner || '')}</td><td class="mono">${esc(r.nummer || '')}</td><td>${fmtD(r.datum)}</td><td class="num">${fmtE(r.brutto)}</td><td class="small muted">${esc(r.status_excel || '')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     ${avise.length ? `<p><b>${avise.length}</b> Zahlungsavis abgelegt (unter „Zahlungsavis“, nicht im Rechnungseingang):</p><div class="tw"><table class="tb click"><tbody>${avise.map(({ a, bezug }) => `<tr data-act="avisD" data-id="${a.id}"><td>📨 ${esc(a.partner || '')}</td><td>${fmtD(a.datum)}</td><td class="num">${a.betrag != null ? fmtE(a.betrag) : ''}</td><td class="small">${bezug.length ? '→ ' + bezug.map(x => esc(x.nummer || '') + ' (' + esc(x.status_excel || '') + ')').join(', ') : '<span class="muted">keine passende Rechnung gefunden</span>'}</td><td>${a.bank_id ? badge({ cls: 'st-ok', label: '✓ in Bank' }) : badge({ cls: 'st-warn', label: 'Abbuchung offen' })}</td></tr>`).join('')}</tbody></table></div>` : ''}
