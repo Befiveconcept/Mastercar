@@ -146,6 +146,8 @@ const MAHN_MERK = 'Aus Mahnung angelegt – Rechnungs-PDF fehlt noch';
    Unklar (mehrere gleich gute Rechnungen) → nichts raten, keine neue Rechnung anlegen. */
 /* gleiche Rechnungsnummer, auch ohne führende Nullen geschrieben („0126489961“ = „126489961“) */
 const gleicheRNr = (a, b) => { const k = s => normNr(s).replace(/^0+/, ''); return !!k(a) && k(a) === k(b); };
+/* verkürzt eingetragene Nummer („489961“ = „0126489961“) – nur zusammen mit gleicher Firma UND gleichem Betrag verwenden */
+const kurzeRNr = (a, b) => { const k = s => String(s || '').replace(/\D/g, ''), p = k(a), q = k(b); return Math.min(p.length, q.length) >= 5 && (p.endsWith(q) || q.endsWith(p)); };
 function mahnZiele(x, b, nrn, posten) {
   const basis = S.rechnungen.filter(r => r.richtung === 'eingang' && !['Mahnung', 'Zahlungsavis'].includes(r.art) && !DOK_ARTEN.includes(r.art) && !istStornoLaut(r.status_excel) && (+r.brutto || 0) > 0);
   const platz = [];   // Platzhalter, die eine frühere Mahnung fälschlich als eigene Rechnung angelegt hat, obwohl die echte Rechnung da ist
@@ -408,7 +410,8 @@ async function eingangDrop(fileList) {
         const betrag = r2(parseNum(p.betrag)), nummer = String(p.nummer).trim();
         if (ziele.some(r => gleicheRNr(r.nummer, nummer) || eq(+r.brutto, betrag) || eq(sollOf(r), betrag))) continue;
         const tokP = nameTokens(x.lieferant || '')[0] || '';
-        const alt = alleRechnungen().find(r => r.richtung === 'eingang' && !DOK_ARTEN.includes(r.art) && gleicheRNr(r.nummer, nummer) && (+r.brutto || 0) * betrag >= 0 && (eq(+r.brutto, betrag) || (tokP && nameTokens(r.partner || '')[0] === tokP)));
+        const alt = alleRechnungen().find(r => r.richtung === 'eingang' && !DOK_ARTEN.includes(r.art) && (+r.brutto || 0) * betrag >= 0
+          && ((gleicheRNr(r.nummer, nummer) && (eq(+r.brutto, betrag) || (tokP && nameTokens(r.partner || '')[0] === tokP))) || (kurzeRNr(r.nummer, nummer) && eq(+r.brutto, betrag) && tokP && nameTokens(r.partner || '')[0] === tokP)));
         if (alt) { da.push(alt); continue; }
         const gs = betrag < 0;
         const n = await eins(b, { lieferant: x.lieferant, iban: x.iban, kostenart: x.kostenart, unterkonto: x.unterkonto, zahlweg: x.zahlweg, nummer, datum: p.datum, faellig: p.faellig, brutto: betrag, ist_rechnung: true, art: gs ? 'Gutschrift' : 'Rechnung', gutschrift: gs,
@@ -485,7 +488,8 @@ async function eingangDrop(fileList) {
       const kern = n => String(n || '').replace(/\D/g, '').replace(/^0+/, ''), nk = kern(nummer);
       const gleicheNr = r => normNr(r.nummer) === normNr(nummer) || (nk.length >= 4 && kern(r.nummer) === nk);
       /* Mahnschreiben/Avis mit derselben Nummer sind nicht die Rechnung – sonst wird die echte Rechnung als „schon vorhanden“ verworfen */
-      const da = nummer && S.rechnungen.find(r => r.richtung === 'eingang' && r.nummer && !DOK_ARTEN.includes(r.art) && gleicheNr(r) && !(brutto && (+r.brutto || 0) * brutto < 0) &&   // Gutschrift ≠ Rechnung
+      const kurz = r => kurzeRNr(r.nummer, nummer) && tok && (nameTokens(r.partner || '')[0] || '') === tok && brutto != null && eq(+r.brutto || 0, brutto);
+      const da = nummer && S.rechnungen.find(r => r.richtung === 'eingang' && r.nummer && !DOK_ARTEN.includes(r.art) && (gleicheNr(r) || kurz(r)) && !(brutto && (+r.brutto || 0) * brutto < 0) &&   // Gutschrift ≠ Rechnung
         (r.schluessel === schluessel || (tok && (nameTokens(r.partner || '')[0] || '') === tok) || (brutto != null && eq(Math.abs(r.brutto || 0), Math.abs(brutto)))));
       if (da) return vor ? da : anhaengen(da, b, { datum: parseDate(x.datum), faellig: parseDate(x.faellig), brutto, netto, mwst });
       const datum = parseDate(x.datum) || todayISO();
